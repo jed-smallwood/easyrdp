@@ -54,6 +54,15 @@ protocol support (multi-monitor, RemoteFX/GFX, gateways, device redirection).
 
 ## Install
 
+On Ubuntu 26.04 LTS or 26.10, install from the PPA:
+
+```sh
+sudo add-apt-repository ppa:siberian502/frontdesk
+sudo apt install frontdesk
+```
+
+### Build from source
+
 Frontdesk is written in Rust with GTK 4 and libadwaita. On Ubuntu:
 
 ```sh
@@ -133,3 +142,13 @@ make icon SRC=img.png  # regenerate the icon set from a square image
 | `src/window.rs`     | Main window, connecting, error handling              |
 | `src/editor.rs`     | The connection editor                                |
 | `src/prompt.rs`     | The sign-in prompt                                   |
+
+### Releasing to the PPA
+
+```sh
+DEBEMAIL=frontdesk.frays208@passmail.com packaging/build-source.sh   # signs; asks for the key passphrase
+dput ppa:siberian502/frontdesk target/ppa/frontdesk_<version>-1~<series>1_source.changes
+```
+
+Bump `version` in `Cargo.toml` (and the release in the metainfo file) before
+each new release.

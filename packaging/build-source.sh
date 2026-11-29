@@ -78,5 +78,5 @@ ls -1 "$out"/*_source.changes
 echo
 echo "Upload with:"
 for s in "${series[@]}"; do
-    echo "  dput ppa:jed-smallwood/frontdesk $out/frontdesk_$version-1~${s}1_source.changes"
+    echo "  dput ppa:siberian502/frontdesk $out/frontdesk_$version-1~${s}1_source.changes"
 done
