@@ -630,7 +630,7 @@ impl Window {
             .unwrap_or_else(|_| "not found".into());
         adw::AboutDialog::builder()
             .application_name("Frontdesk")
-            .application_icon("network-server-symbolic")
+            .application_icon(crate::APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
             .comments(format!("A simple front end for FreeRDP.\n\nFreeRDP client: {client}"))
             .build()

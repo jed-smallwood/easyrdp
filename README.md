@@ -22,3 +22,9 @@ FreeRDP's own client (`sdl-freerdp3`, falling back to `xfreerdp`).
 
 Code: `profile.rs` (.rdp format and storage), `freerdp.rs` (arguments, launching,
 exit codes), `credentials.rs` (keyring), `window.rs`, `editor.rs`, `prompt.rs` (UI).
+
+## Icon
+
+`make icon SRC=path/to/image.png` regenerates `data/icons/` from a square image
+(transparent, or opaque with a solid background around a rounded tile), then
+`make install` installs it.
