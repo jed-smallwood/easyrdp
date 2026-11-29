@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Remote Desktop
+Name=Frontdesk
 GenericName=Remote Desktop Client
-Comment=Connect to Windows computers with FreeRDP
-Exec=rdp-launcher
+Comment=Connect to remote desktops with FreeRDP
+Exec=frontdesk
 Icon=preferences-desktop-remote-desktop
 Terminal=false
 Categories=Network;RemoteAccess;GTK;
-Keywords=RDP;FreeRDP;Windows;mstsc;
+Keywords=RDP;FreeRDP;Remote Desktop;Windows;mstsc;
 StartupNotify=true

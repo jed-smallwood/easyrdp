@@ -11,9 +11,10 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::glib;
 
-const APP_ID: &str = "io.github.RdpLauncher";
+const APP_ID: &str = "io.github.jed_smallwood.Frontdesk";
 
 fn main() -> glib::ExitCode {
+    profile::migrate_from_rdp_launcher();
     let app = adw::Application::builder().application_id(APP_ID).build();
     let main_window: Rc<RefCell<Option<Rc<window::Window>>>> = Rc::default();
     app.connect_activate(move |app| {

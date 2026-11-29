@@ -1,13 +1,14 @@
 PREFIX ?= $(HOME)/.local
+APP_ID = io.github.jed_smallwood.Frontdesk
 
 build:
 	cargo build --release
 
 install: build
-	install -Dm755 target/release/rdp-launcher $(PREFIX)/bin/rdp-launcher
-	install -Dm644 data/io.github.RdpLauncher.desktop $(PREFIX)/share/applications/io.github.RdpLauncher.desktop
+	install -Dm755 target/release/frontdesk $(PREFIX)/bin/frontdesk
+	install -Dm644 data/$(APP_ID).desktop $(PREFIX)/share/applications/$(APP_ID).desktop
 
 uninstall:
-	rm -f $(PREFIX)/bin/rdp-launcher $(PREFIX)/share/applications/io.github.RdpLauncher.desktop
+	rm -f $(PREFIX)/bin/frontdesk $(PREFIX)/share/applications/$(APP_ID).desktop
 
 .PHONY: build install uninstall

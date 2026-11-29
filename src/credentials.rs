@@ -10,13 +10,33 @@ use libsecret::{Schema, SchemaAttributeType, SchemaFlags};
 
 use crate::profile::Profile;
 
-fn schema() -> Schema {
+const SCHEMA: &str = "io.github.jed_smallwood.Frontdesk.Password";
+/// Passwords saved while the app was called rdp-launcher.
+const LEGACY_SCHEMA: &str = "io.github.RdpLauncher.Password";
+
+fn schema_named(name: &str) -> Schema {
     let attrs = HashMap::from([
         ("host", SchemaAttributeType::String),
         ("username", SchemaAttributeType::String),
         ("domain", SchemaAttributeType::String),
     ]);
-    Schema::new("io.github.RdpLauncher.Password", SchemaFlags::NONE, attrs)
+    Schema::new(name, SchemaFlags::NONE, attrs)
+}
+
+fn schema() -> Schema {
+    schema_named(SCHEMA)
+}
+
+/// Moves a password saved under the old name to the current schema.
+fn migrate_legacy(p: &Profile) -> Option<String> {
+    let legacy = schema_named(LEGACY_SCHEMA);
+    let found: String = libsecret::password_lookup_sync(Some(&legacy), attributes(p), gtk::gio::Cancellable::NONE)
+        .ok()??
+        .into();
+    if store(p, &found).is_ok() {
+        let _ = libsecret::password_clear_sync(Some(&legacy), attributes(p), gtk::gio::Cancellable::NONE);
+    }
+    Some(found)
 }
 
 fn attributes(p: &Profile) -> HashMap<&str, &str> {
@@ -32,7 +52,8 @@ pub fn lookup(p: &Profile) -> Option<String> {
         return None;
     }
     match libsecret::password_lookup_sync(Some(&schema()), attributes(p), gtk::gio::Cancellable::NONE) {
-        Ok(found) => found.map(Into::into),
+        Ok(Some(found)) => Some(found.into()),
+        Ok(None) => migrate_legacy(p),
         Err(err) => {
             eprintln!("keyring lookup failed: {err}");
             None

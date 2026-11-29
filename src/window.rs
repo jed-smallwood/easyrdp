@@ -38,7 +38,7 @@ impl Window {
     pub fn new(app: &adw::Application) -> Rc<Self> {
         let window = adw::ApplicationWindow::builder()
             .application(app)
-            .title("Remote Desktop")
+            .title("Frontdesk")
             .default_width(520)
             .default_height(620)
             .width_request(360)
@@ -53,7 +53,7 @@ impl Window {
             .build();
         let menu = gio::Menu::new();
         menu.append(Some("_Import .rdp File…"), Some("win.import"));
-        menu.append(Some("_About Remote Desktop"), Some("win.about"));
+        menu.append(Some("_About Frontdesk"), Some("win.about"));
         let menu_button = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
             .tooltip_text("Main Menu")
@@ -619,7 +619,7 @@ impl Window {
             .map(|c| c.display().to_string())
             .unwrap_or_else(|| "not found".into());
         adw::AboutDialog::builder()
-            .application_name("Remote Desktop")
+            .application_name("Frontdesk")
             .application_icon("network-server-symbolic")
             .version(env!("CARGO_PKG_VERSION"))
             .comments(format!("A simple front end for FreeRDP.\n\nFreeRDP client: {client}"))

@@ -228,7 +228,7 @@ pub fn log_path(name: &str) -> PathBuf {
         .map(|c| if c.is_alphanumeric() || "-_. ".contains(c) { c } else { '_' })
         .collect();
     glib::user_cache_dir()
-        .join("rdp-launcher")
+        .join("frontdesk")
         .join(format!("{}.log", safe.trim_start_matches('.')))
 }
 

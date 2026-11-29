@@ -2,7 +2,7 @@
 //!
 //! Standard mstsc keys are used wherever one exists, so the files open in
 //! Windows Remote Desktop too. Settings mstsc has no key for are stored under
-//! `x-rdplauncher …` keys, and any key we don't understand is preserved as-is.
+//! `x-frontdesk …` keys, and any key we don't understand is preserved as-is.
 
 use std::fs;
 use std::io;
@@ -53,9 +53,11 @@ pub enum CertPolicy {
     Ignore,
 }
 
-const KEY_CERTS: &str = "x-rdplauncher certificates";
-const KEY_EXTRA: &str = "x-rdplauncher extra args";
-const KEY_CLIENT: &str = "x-rdplauncher client";
+const KEY_CERTS: &str = "x-frontdesk certificates";
+const KEY_EXTRA: &str = "x-frontdesk extra args";
+const KEY_CLIENT: &str = "x-frontdesk client";
+/// The app was called rdp-launcher at first; its keys are still read.
+const LEGACY_KEY_PREFIX: &str = "x-rdplauncher ";
 
 #[derive(Clone, Debug)]
 pub struct Profile {
@@ -165,7 +167,12 @@ impl Profile {
                 continue;
             };
             let int = || value.trim().parse::<i64>().unwrap_or(0);
-            match key.trim().to_ascii_lowercase().as_str() {
+            let key_lower = key.trim().to_ascii_lowercase();
+            let key_lower = match key_lower.strip_prefix(LEGACY_KEY_PREFIX) {
+                Some(rest) => format!("x-frontdesk {rest}"),
+                None => key_lower,
+            };
+            match key_lower.as_str() {
                 "full address" => p.host = value.trim().to_string(),
                 "username" => p.username = value.to_string(),
                 "domain" => p.domain = value.to_string(),
@@ -311,9 +318,21 @@ impl Profile {
 // Storage
 
 pub fn connections_dir() -> PathBuf {
-    gtk::glib::user_data_dir()
-        .join("rdp-launcher")
-        .join("connections")
+    gtk::glib::user_data_dir().join("frontdesk").join("connections")
+}
+
+/// Moves data and logs from the app's old name (rdp-launcher) the first time
+/// Frontdesk runs.
+pub fn migrate_from_rdp_launcher() {
+    for base in [gtk::glib::user_data_dir(), gtk::glib::user_cache_dir()] {
+        let (old, new) = (base.join("rdp-launcher"), base.join("frontdesk"));
+        if old.is_dir()
+            && !new.exists()
+            && let Err(e) = fs::rename(&old, &new)
+        {
+            eprintln!("couldn't move {} to {}: {e}", old.display(), new.display());
+        }
+    }
 }
 
 /// Decodes an .rdp file: mstsc writes UTF-16LE with a BOM, others use UTF-8.
@@ -444,6 +463,14 @@ mod tests {
         assert_eq!(p.audio, Audio::Off);
         assert!(p.share_home);
         assert!(p.to_rdp().contains("some future key:i:5\r\n"));
+    }
+
+    #[test]
+    fn reads_legacy_keys() {
+        let p = Profile::parse("full address:s:h\nx-rdplauncher client:s:x11\n");
+        assert_eq!(p.client, Client::X11);
+        assert!(p.to_rdp().contains("x-frontdesk client:s:x11"));
+        assert!(!p.to_rdp().contains("rdplauncher"));
     }
 
     #[test]
