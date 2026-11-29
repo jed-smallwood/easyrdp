@@ -71,6 +71,8 @@ pub struct Profile {
     /// Window size; `None` picks one from the monitor size.
     pub size: Option<(u32, u32)>,
     pub dynamic_resolution: bool,
+    /// mstsc-style bar at the top of full-screen sessions (X11 client only).
+    pub connection_bar: bool,
     pub color_depth: u32,
 
     pub clipboard: bool,
@@ -102,6 +104,7 @@ impl Default for Profile {
             screen: ScreenMode::Window,
             size: None,
             dynamic_resolution: true,
+            connection_bar: true,
             color_depth: 32,
             clipboard: true,
             audio: Audio::Local,
@@ -181,6 +184,7 @@ impl Profile {
                 "desktopwidth" => width = int().clamp(0, 16384) as u32,
                 "desktopheight" => height = int().clamp(0, 16384) as u32,
                 "dynamic resolution" => p.dynamic_resolution = int() != 0,
+                "displayconnectionbar" => p.connection_bar = int() != 0,
                 "session bpp" => {
                     p.color_depth = match int() {
                         15 | 16 => 16,
@@ -272,6 +276,7 @@ impl Profile {
             put("desktopheight", "i", &h.to_string());
         }
         put("dynamic resolution", "i", b(self.dynamic_resolution));
+        put("displayconnectionbar", "i", b(self.connection_bar));
         put("session bpp", "i", &self.color_depth.to_string());
         put("redirectclipboard", "i", b(self.clipboard));
         let audio = match self.audio {

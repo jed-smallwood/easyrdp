@@ -13,33 +13,61 @@ use gtk::{gio, glib};
 
 use crate::profile::{Audio, CertPolicy, Client, Network, Profile, ScreenMode};
 
-/// The SDL client is native on Wayland and has its own dialogs for
-/// certificate and credential prompts, so Auto prefers it.
+/// The SDL client is native on Wayland and shows certificate and credential
+/// prompts in its own dialogs. Its hotkeys use Right Shift (e.g. Right
+/// Shift+Enter leaves full screen) and it has no connection bar.
 const SDL: &[&str] = &["sdl-freerdp3", "sdl-freerdp"];
-/// The X11 client runs through XWayland. Its multi-monitor handling is more
-/// mature; e.g. it works where SDL's layout makes GNOME Remote Desktop servers
-/// end the session (mixed portrait/landscape monitors).
+/// The X11 client runs through XWayland. It has the mstsc-style connection
+/// bar (/floatbar) and Ctrl+Alt hotkeys.
 const X11: &[&str] = &["xfreerdp3", "xfreerdp"];
 
-pub fn find_client(preference: Client) -> Option<PathBuf> {
-    let order: Vec<&str> = match preference {
-        Client::Auto | Client::Sdl => SDL.iter().chain(X11).copied().collect(),
-        Client::X11 => X11.iter().chain(SDL).copied().collect(),
-    };
-    let found = order.iter().find_map(glib::find_program_in_path)?;
-    // An explicit choice that isn't installed is an error, not a fallback.
-    let name = found.file_name()?.to_str()?;
-    let wanted = match preference {
-        Client::Auto => return Some(found),
-        Client::Sdl => SDL,
-        Client::X11 => X11,
-    };
-    wanted.contains(&name).then_some(found)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Sdl,
+    X11,
 }
 
-/// Builds the FreeRDP arguments. `auto_size` is used for windowed sessions
-/// that don't specify a size.
-pub fn build_args(p: &Profile, password: Option<&str>, auto_size: (u32, u32)) -> Result<Vec<String>, String> {
+impl Kind {
+    pub fn leave_fullscreen_keys(self) -> &'static str {
+        match self {
+            Kind::Sdl => "Right Shift+Enter",
+            Kind::X11 => "Ctrl+Alt+Enter",
+        }
+    }
+}
+
+/// Which client a profile will use: an explicit choice, or for Automatic,
+/// X11 when the connection bar is wanted (SDL can't show it) and SDL
+/// otherwise, falling back to whichever is installed.
+pub fn resolve_client(p: &Profile) -> Result<(PathBuf, Kind), String> {
+    let wants_bar = p.connection_bar && p.screen != ScreenMode::Window;
+    let order: &[Kind] = match p.client {
+        Client::Sdl => &[Kind::Sdl],
+        Client::X11 => &[Kind::X11],
+        Client::Auto if wants_bar => &[Kind::X11, Kind::Sdl],
+        Client::Auto => &[Kind::Sdl, Kind::X11],
+    };
+    order
+        .iter()
+        .find_map(|&kind| {
+            let names = if kind == Kind::Sdl { SDL } else { X11 };
+            names.iter().find_map(glib::find_program_in_path).map(|path| (path, kind))
+        })
+        .ok_or_else(|| match p.client {
+            Client::X11 => "The X11 FreeRDP client isn't installed. Install it with “sudo apt install freerdp3-x11”.".into(),
+            Client::Sdl => "The SDL FreeRDP client isn't installed. Install it with “sudo apt install freerdp3-sdl”.".into(),
+            Client::Auto => "FreeRDP isn't installed. Install it with “sudo apt install freerdp3-sdl freerdp3-x11”.".into(),
+        })
+}
+
+/// Builds the FreeRDP arguments for the given client. `auto_size` is used
+/// for windowed sessions that don't specify a size.
+pub fn build_args(
+    p: &Profile,
+    kind: Kind,
+    password: Option<&str>,
+    auto_size: (u32, u32),
+) -> Result<Vec<String>, String> {
     let mut args = vec![format!("/v:{}", p.host.trim()), format!("/t:{}", p.name)];
 
     if !p.username.is_empty() {
@@ -63,8 +91,17 @@ pub fn build_args(p: &Profile, password: Option<&str>, auto_size: (u32, u32)) ->
             args.push("/multimon".into());
         }
     }
-    if p.dynamic_resolution {
+    // SDL sends its multi-monitor layout through the resize channel too early
+    // after a GNOME Remote Desktop login handover, and the server ends the
+    // session ("monitor layout PDU before ... capabilities"). Without
+    // dynamic resolution it doesn't send it.
+    let sdl_multimon = kind == Kind::Sdl && p.screen == ScreenMode::AllMonitors;
+    if p.dynamic_resolution && !sdl_multimon {
         args.push("+dynamic-resolution".into());
+    }
+    if p.connection_bar && kind == Kind::X11 {
+        // Pinned and visible in full screen, like mstsc's connection bar.
+        args.push("/floatbar:sticky:on,default:visible,show:fullscreen".into());
     }
     args.push(format!("/bpp:{}", p.color_depth));
 
@@ -106,7 +143,7 @@ pub fn build_args(p: &Profile, password: Option<&str>, auto_size: (u32, u32)) ->
     match p.certificates {
         // xfreerdp asks on the terminal, which a desktop launch doesn't have.
         // Trust-on-first-use still refuses a certificate that has changed.
-        CertPolicy::Ask if p.client == Client::X11 => args.push("/cert:tofu".into()),
+        CertPolicy::Ask if kind == Kind::X11 => args.push("/cert:tofu".into()),
         CertPolicy::Ask => {}
         CertPolicy::TrustFirstUse => args.push("/cert:tofu".into()),
         CertPolicy::Ignore => args.push("/cert:ignore".into()),
@@ -261,15 +298,11 @@ pub struct Session {
 impl Session {
     pub fn start(
         name: &str,
-        preference: Client,
+        client: PathBuf,
         args: &[String],
         host: String,
         on_end: impl FnOnce(Ending) + 'static,
     ) -> Result<Session, String> {
-        let client = find_client(preference).ok_or(match preference {
-            Client::X11 => "The X11 FreeRDP client isn't installed. Install it with “sudo apt install freerdp3-x11”.",
-            _ => "FreeRDP isn't installed. Install it with “sudo apt install freerdp3-sdl”.",
-        })?;
         let argv = [client.as_os_str(), OsStr::new("/args-from:stdin")];
         let process = gio::Subprocess::newv(
             &argv,
@@ -324,12 +357,24 @@ mod tests {
             extra_args: "/gfx:AVC444 '/kbd:layout:0x409'".into(),
             ..Default::default()
         };
-        let args = build_args(&p, Some("p,w"), (1600, 900)).unwrap();
+        let args = build_args(&p, Kind::Sdl, Some("p,w"), (1600, 900)).unwrap();
         for expected in ["/v:pc:3390", "/u:alice", "/d:CORP", "/p:p,w", "/size:1600x900", "/gfx:AVC444", "/kbd:layout:0x409"] {
             assert!(args.iter().any(|a| a == expected), "missing {expected} in {args:?}");
         }
-        assert!(build_args(&Profile { extra_args: "'oops".into(), ..p.clone() }, None, (1, 1)).is_err());
-        assert!(build_args(&p, Some("a\nb"), (1, 1)).is_err());
+        assert!(build_args(&Profile { extra_args: "'oops".into(), ..p.clone() }, Kind::Sdl, None, (1, 1)).is_err());
+        assert!(build_args(&p, Kind::Sdl, Some("a\nb"), (1, 1)).is_err());
+    }
+
+    #[test]
+    fn adapts_to_client() {
+        let p = Profile { host: "h".into(), screen: ScreenMode::AllMonitors, ..Default::default() };
+        let sdl = build_args(&p, Kind::Sdl, None, (1, 1)).unwrap();
+        assert!(!sdl.iter().any(|a| a == "+dynamic-resolution"));
+        assert!(!sdl.iter().any(|a| a.starts_with("/floatbar")));
+        let x11 = build_args(&p, Kind::X11, None, (1, 1)).unwrap();
+        assert!(x11.iter().any(|a| a == "+dynamic-resolution"));
+        assert!(x11.iter().any(|a| a.starts_with("/floatbar")));
+        assert!(x11.iter().any(|a| a == "/cert:tofu"));
     }
 
     #[test]

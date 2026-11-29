@@ -108,6 +108,11 @@ pub fn open(
         "Change the remote resolution when the window is resized",
         p.dynamic_resolution,
     );
+    let bar = switch(
+        "Connection Bar",
+        "Show a bar at the top in full screen to minimize, leave full screen or disconnect",
+        p.connection_bar,
+    );
     let depth = combo(
         "Colors",
         &["Best Quality (32-bit)", "True Color (24-bit)", "High Color (16-bit)"],
@@ -133,8 +138,16 @@ pub fn open(
     size.connect_selected_notify(move |_| update_size_rows());
     let display = page(&[group(
         "Display",
-        "",
-        &[mode.upcast_ref(), size.upcast_ref(), width.upcast_ref(), height.upcast_ref(), dynamic.upcast_ref(), depth.upcast_ref()],
+        "To leave full screen, press Ctrl+Alt+Enter (X11 client) or Right Shift+Enter (SDL client). The connection bar needs the X11 client.",
+        &[
+            mode.upcast_ref(),
+            size.upcast_ref(),
+            width.upcast_ref(),
+            height.upcast_ref(),
+            dynamic.upcast_ref(),
+            bar.upcast_ref(),
+            depth.upcast_ref(),
+        ],
     )]);
 
     // Devices
@@ -191,7 +204,7 @@ pub fn open(
             Client::X11 => 2,
         },
     );
-    client.set_subtitle("Try X11 if multi-monitor sessions drop");
+    client.set_subtitle("Automatic uses X11 for full screen when the connection bar is on, SDL otherwise");
     let extra = entry("Extra Arguments", &p.extra_args);
     let advanced = page(&[
         group("Network", "Leave the gateway empty to connect directly.", &[network.upcast_ref(), gateway.upcast_ref()]),
@@ -296,6 +309,7 @@ pub fn open(
                 i => SIZES.get(i as usize - 1).copied(),
             };
             p.dynamic_resolution = dynamic.is_active();
+            p.connection_bar = bar.is_active();
             p.color_depth = [32, 24, 16][depth.selected().min(2) as usize];
             p.audio = [Audio::Local, Audio::Remote, Audio::Off][audio.selected().min(2) as usize];
             p.microphone = mic.is_active();

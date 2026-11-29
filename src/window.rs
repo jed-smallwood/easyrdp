@@ -362,7 +362,11 @@ impl Window {
     }
 
     fn launch(self: &Rc<Self>, p: Profile, password: Option<String>) {
-        let args = match freerdp::build_args(&p, password.as_deref(), self.auto_size()) {
+        let (client, kind) = match freerdp::resolve_client(&p) {
+            Ok(found) => found,
+            Err(message) => return self.show_error("Can't Connect", &message, None, &p, false),
+        };
+        let args = match freerdp::build_args(&p, kind, password.as_deref(), self.auto_size()) {
             Ok(args) => args,
             Err(message) => return self.show_error("Can't Connect", &message, None, &p, false),
         };
@@ -370,7 +374,7 @@ impl Window {
         let key = session_key(&p);
         let weak = Rc::downgrade(self);
         let (ended_key, ended_profile) = (key.clone(), p.clone());
-        let session = Session::start(&p.name, p.client, &args, p.host.clone(), move |ending| {
+        let session = Session::start(&p.name, client, &args, p.host.clone(), move |ending| {
             if let Some(this) = weak.upgrade() {
                 this.session_ended(&ended_key, ended_profile, ending);
             }
@@ -381,6 +385,12 @@ impl Window {
                 self.rebuild_rows();
                 if p.path.is_none() {
                     self.offer_to_save(p);
+                } else if p.screen != crate::profile::ScreenMode::Window {
+                    self.toast(&format!(
+                        "Connecting to {}… Press {} to leave full screen",
+                        p.name,
+                        kind.leave_fullscreen_keys()
+                    ));
                 } else {
                     self.toast(&format!("Connecting to {}…", p.name));
                 }
@@ -615,9 +625,9 @@ impl Window {
     }
 
     fn about(&self) {
-        let client = freerdp::find_client(crate::profile::Client::Auto)
-            .map(|c| c.display().to_string())
-            .unwrap_or_else(|| "not found".into());
+        let client = freerdp::resolve_client(&Profile::default())
+            .map(|(c, _)| c.display().to_string())
+            .unwrap_or_else(|_| "not found".into());
         adw::AboutDialog::builder()
             .application_name("Frontdesk")
             .application_icon("network-server-symbolic")
