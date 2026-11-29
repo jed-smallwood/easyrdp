@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Builds Ubuntu source packages of the current commit for the Launchpad PPA.
+#
+#   DEBEMAIL=you@example.com packaging/build-source.sh [series ...]
+#
+# Default series: resolute (26.04 LTS) and stonking (26.10).
+# Set UNSIGNED=1 to skip GPG signing (for local test builds only).
+#
+# Launchpad builds offline, so every Rust dependency is vendored into the
+# .orig tarball together with a .cargo/config.toml that points cargo at it.
+# Output goes to target/ppa/. Nothing is uploaded; the script prints the
+# dput commands to run.
+
+set -euo pipefail
+
+repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+cd "$repo"
+
+series=("$@")
+[ ${#series[@]} -eq 0 ] && series=(resolute stonking)
+
+: "${DEBEMAIL:?set DEBEMAIL to the email on your Launchpad GPG key}"
+case "$DEBEMAIL" in *@DEBEMAIL@*|*example.com) echo "DEBEMAIL looks like a placeholder" >&2; exit 1 ;; esac
+export DEBFULLNAME="${DEBFULLNAME:-Jed Smallwood}"
+
+if ! git diff --quiet HEAD --; then
+    echo "Commit your changes first; the package is built from HEAD." >&2
+    exit 1
+fi
+
+version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+out="$repo/target/ppa"
+work="$out/frontdesk-$version"
+mkdir -p "$out"
+if [ -d "$work" ]; then rm -r -- "$work"; fi
+
+echo "==> Exporting HEAD ($(git rev-parse --short HEAD)) as frontdesk $version"
+git archive --format=tar --prefix="frontdesk-$version/" HEAD | tar -x -C "$out"
+
+echo "==> Vendoring Rust dependencies"
+mkdir -p "$work/.cargo"
+(cd "$work" && cargo vendor --locked --versioned-dirs vendor > .cargo/config.toml)
+
+echo "==> Checking that it builds offline from the vendored sources"
+(cd "$work" && CARGO_HOME="$work/.cargo-home-check" cargo build --release --offline --locked --quiet)
+rm -r -- "$work/target" "$work/.cargo-home-check"
+
+echo "==> Creating frontdesk_$version.orig.tar.xz"
+tar -C "$out" --exclude="frontdesk-$version/debian" --sort=name --owner=0 --group=0 \
+    --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
+    -cJf "$out/frontdesk_$version.orig.tar.xz" "frontdesk-$version"
+
+sign=()
+[ "${UNSIGNED:-}" = 1 ] && sign=(-us -uc)
+
+first=1
+for s in "${series[@]}"; do
+    pkgver="$version-1~${s}1"
+    echo "==> Source package $pkgver for $s"
+    sed -i "s/@DEBEMAIL@/$DEBEMAIL/" "$work/debian/control"
+    cat > "$work/debian/changelog" <<EOF
+frontdesk ($pkgver) $s; urgency=medium
+
+  * Release $version for Ubuntu $s.
+
+ -- $DEBFULLNAME <$DEBEMAIL>  $(date -R)
+EOF
+    # The .orig tarball only needs uploading once per version.
+    orig=-sd
+    [ $first = 1 ] && orig=-sa
+    first=0
+    (cd "$work" && dpkg-buildpackage -S -d "$orig" "${sign[@]}")
+done
+
+echo
+echo "Source packages are in $out:"
+ls -1 "$out"/*_source.changes
+echo
+echo "Upload with:"
+for s in "${series[@]}"; do
+    echo "  dput ppa:jed-smallwood/frontdesk $out/frontdesk_$version-1~${s}1_source.changes"
+done

@@ -1,0 +1,33 @@
+Source: frontdesk
+Section: net
+Priority: optional
+Maintainer: Jed Smallwood <@DEBEMAIL@>
+Build-Depends: debhelper-compat (= 13),
+               cargo (>= 1.92),
+               rustc (>= 1.92),
+               pkgconf | pkg-config,
+               libgtk-4-dev (>= 4.18),
+               libadwaita-1-dev (>= 1.7),
+               libsecret-1-dev
+Standards-Version: 4.7.0
+Homepage: https://github.com/jed-smallwood/frontdesk
+Vcs-Browser: https://github.com/jed-smallwood/frontdesk
+Vcs-Git: https://github.com/jed-smallwood/frontdesk.git
+Rules-Requires-Root: no
+
+Package: frontdesk
+Architecture: any
+Depends: ${shlibs:Depends},
+         ${misc:Depends},
+         freerdp3-x11 | freerdp3-sdl
+Recommends: freerdp3-x11,
+            freerdp3-sdl,
+            gnome-keyring | kwalletmanager
+Description: simple remote desktop client built on FreeRDP
+ Frontdesk is a GTK 4 / libadwaita front end for FreeRDP, in the spirit of
+ Windows' Remote Desktop Connection. Type a computer name and connect, or
+ save connections and open them with one click.
+ .
+ Connections are stored as Windows-compatible .rdp files, passwords are kept
+ in the desktop keyring, and FreeRDP's errors are turned into clear messages.
+ Sessions run in FreeRDP's own SDL or X11 client.

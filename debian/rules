@@ -1,0 +1,26 @@
+#!/usr/bin/make -f
+# Launchpad builders have no network access, so the source package carries
+# all Rust dependencies in vendor/ (see packaging/build-source.sh), and cargo
+# is pointed at them by .cargo/config.toml.
+
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+export CARGO_HOME = $(CURDIR)/debian/cargo-home
+export CARGO_TERM_COLOR = never
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	cargo build --release --offline --locked
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	cargo test --release --offline --locked
+endif
+
+override_dh_auto_install:
+	$(MAKE) install-files PREFIX=/usr DESTDIR=$(CURDIR)/debian/frontdesk
+
+override_dh_auto_clean:
+	cargo clean --offline 2>/dev/null || true
+	rm -rf debian/cargo-home
