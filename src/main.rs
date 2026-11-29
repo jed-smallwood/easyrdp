@@ -1,0 +1,33 @@
+mod credentials;
+mod editor;
+mod freerdp;
+mod profile;
+mod prompt;
+mod window;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use adw::prelude::*;
+use gtk::glib;
+
+const APP_ID: &str = "io.github.RdpLauncher";
+
+fn main() -> glib::ExitCode {
+    let app = adw::Application::builder().application_id(APP_ID).build();
+    let main_window: Rc<RefCell<Option<Rc<window::Window>>>> = Rc::default();
+    app.connect_activate(move |app| {
+        let mut slot = main_window.borrow_mut();
+        // The window may be hidden while sessions run; bring it back.
+        if let Some(existing) = slot.as_ref()
+            && !app.windows().is_empty()
+        {
+            existing.present();
+            return;
+        }
+        let window = window::Window::new(app);
+        window.present();
+        *slot = Some(window);
+    });
+    app.run()
+}

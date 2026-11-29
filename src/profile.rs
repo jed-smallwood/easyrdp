@@ -1,0 +1,468 @@
+//! Connection profiles, stored as Windows-compatible `.rdp` files.
+//!
+//! Standard mstsc keys are used wherever one exists, so the files open in
+//! Windows Remote Desktop too. Settings mstsc has no key for are stored under
+//! `x-rdplauncher …` keys, and any key we don't understand is preserved as-is.
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ScreenMode {
+    #[default]
+    Window,
+    Fullscreen,
+    AllMonitors,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Audio {
+    #[default]
+    Local,
+    Remote,
+    Off,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Network {
+    #[default]
+    Auto,
+    Lan,
+    Broadband,
+    Modem,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Client {
+    /// SDL client if installed, otherwise X11.
+    #[default]
+    Auto,
+    Sdl,
+    X11,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CertPolicy {
+    /// Let FreeRDP ask when it sees an unknown or changed certificate.
+    #[default]
+    Ask,
+    /// Accept silently the first time, ask only if it later changes.
+    TrustFirstUse,
+    /// Accept any certificate (insecure).
+    Ignore,
+}
+
+const KEY_CERTS: &str = "x-rdplauncher certificates";
+const KEY_EXTRA: &str = "x-rdplauncher extra args";
+const KEY_CLIENT: &str = "x-rdplauncher client";
+
+#[derive(Clone, Debug)]
+pub struct Profile {
+    pub name: String,
+    /// `host` or `host:port`.
+    pub host: String,
+    pub username: String,
+    pub domain: String,
+
+    pub screen: ScreenMode,
+    /// Window size; `None` picks one from the monitor size.
+    pub size: Option<(u32, u32)>,
+    pub dynamic_resolution: bool,
+    pub color_depth: u32,
+
+    pub clipboard: bool,
+    pub audio: Audio,
+    pub microphone: bool,
+    pub share_home: bool,
+    pub printers: bool,
+    pub smartcards: bool,
+
+    pub gateway: String,
+    pub network: Network,
+    pub certificates: CertPolicy,
+    pub extra_args: String,
+    pub client: Client,
+
+    /// File this profile was loaded from; `None` for unsaved connections.
+    pub path: Option<PathBuf>,
+    /// Entries we don't interpret, kept so round-tripping is lossless.
+    pub other: Vec<(String, String, String)>,
+}
+
+impl Default for Profile {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            host: String::new(),
+            username: String::new(),
+            domain: String::new(),
+            screen: ScreenMode::Window,
+            size: None,
+            dynamic_resolution: true,
+            color_depth: 32,
+            clipboard: true,
+            audio: Audio::Local,
+            microphone: false,
+            share_home: false,
+            printers: false,
+            smartcards: false,
+            gateway: String::new(),
+            network: Network::Auto,
+            certificates: CertPolicy::Ask,
+            extra_args: String::new(),
+            client: Client::Auto,
+            path: None,
+            other: Vec::new(),
+        }
+    }
+}
+
+impl Profile {
+    pub fn new_for_host(host: &str) -> Self {
+        Self {
+            name: host.to_string(),
+            host: host.to_string(),
+            ..Default::default()
+        }
+    }
+
+    /// `DOMAIN\user`, `user`, or empty.
+    pub fn display_user(&self) -> String {
+        match (self.domain.is_empty(), self.username.is_empty()) {
+            (_, true) => String::new(),
+            (true, false) => self.username.clone(),
+            (false, false) => format!("{}\\{}", self.domain, self.username),
+        }
+    }
+
+    /// Sets username and domain from `DOMAIN\user` or `user` input.
+    pub fn set_user(&mut self, input: &str) {
+        let input = input.trim();
+        match input.split_once('\\') {
+            Some((domain, user)) => {
+                self.domain = domain.to_string();
+                self.username = user.to_string();
+            }
+            None => {
+                self.username = input.to_string();
+            }
+        }
+    }
+
+    pub fn parse(text: &str) -> Self {
+        let mut p = Profile::default();
+        let (mut fullscreen, mut multimon) = (false, false);
+        let (mut width, mut height) = (0u32, 0u32);
+        let mut gateway_usage = 1;
+        let mut drives = String::new();
+
+        for line in text.lines() {
+            let line = line.trim_start_matches('\u{feff}').trim_end_matches('\r');
+            let mut parts = line.splitn(3, ':');
+            let (Some(key), Some(kind), Some(value)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let int = || value.trim().parse::<i64>().unwrap_or(0);
+            match key.trim().to_ascii_lowercase().as_str() {
+                "full address" => p.host = value.trim().to_string(),
+                "username" => p.username = value.to_string(),
+                "domain" => p.domain = value.to_string(),
+                "screen mode id" => fullscreen = int() == 2,
+                "use multimon" => multimon = int() == 1,
+                "desktopwidth" => width = int().clamp(0, 16384) as u32,
+                "desktopheight" => height = int().clamp(0, 16384) as u32,
+                "dynamic resolution" => p.dynamic_resolution = int() != 0,
+                "session bpp" => {
+                    p.color_depth = match int() {
+                        15 | 16 => 16,
+                        24 => 24,
+                        _ => 32,
+                    }
+                }
+                "redirectclipboard" => p.clipboard = int() != 0,
+                "audiomode" => {
+                    p.audio = match int() {
+                        1 => Audio::Remote,
+                        2 => Audio::Off,
+                        _ => Audio::Local,
+                    }
+                }
+                "audiocapturemode" => p.microphone = int() != 0,
+                "drivestoredirect" => drives = value.trim().to_string(),
+                "redirectprinters" => p.printers = int() != 0,
+                "redirectsmartcards" => p.smartcards = int() != 0,
+                "gatewayhostname" => p.gateway = value.trim().to_string(),
+                "gatewayusagemethod" => gateway_usage = int(),
+                "connection type" => {
+                    p.network = match int() {
+                        6 => Network::Lan,
+                        2..=5 => Network::Broadband,
+                        1 => Network::Modem,
+                        _ => Network::Auto,
+                    }
+                }
+                KEY_CERTS => {
+                    p.certificates = match value.trim() {
+                        "tofu" => CertPolicy::TrustFirstUse,
+                        "ignore" => CertPolicy::Ignore,
+                        _ => CertPolicy::Ask,
+                    }
+                }
+                KEY_EXTRA => p.extra_args = value.to_string(),
+                KEY_CLIENT => {
+                    p.client = match value.trim() {
+                        "sdl" => Client::Sdl,
+                        "x11" => Client::X11,
+                        _ => Client::Auto,
+                    }
+                }
+                _ => p
+                    .other
+                    .push((key.to_string(), kind.to_string(), value.to_string())),
+            }
+        }
+
+        p.screen = match (fullscreen, multimon) {
+            (false, _) => ScreenMode::Window,
+            (true, false) => ScreenMode::Fullscreen,
+            (true, true) => ScreenMode::AllMonitors,
+        };
+        // mstsc writes the monitor size for full-screen connections, which
+        // isn't a useful window size, so only keep it for windowed ones.
+        if !fullscreen && width > 0 && height > 0 {
+            p.size = Some((width, height));
+        }
+        p.share_home = !drives.is_empty();
+        if gateway_usage == 0 {
+            p.gateway.clear();
+        }
+        if p.domain.is_empty() && p.username.contains('\\') {
+            let user = p.username.clone();
+            p.set_user(&user);
+        }
+        p
+    }
+
+    pub fn to_rdp(&self) -> String {
+        let mut out = String::new();
+        let mut put = |key: &str, kind: &str, value: &str| {
+            out.push_str(&format!("{key}:{kind}:{value}\r\n"));
+        };
+        let b = |v: bool| if v { "1" } else { "0" };
+
+        put("full address", "s", &self.host);
+        put("username", "s", &self.username);
+        if !self.domain.is_empty() {
+            put("domain", "s", &self.domain);
+        }
+        let fullscreen = self.screen != ScreenMode::Window;
+        put("screen mode id", "i", if fullscreen { "2" } else { "1" });
+        put("use multimon", "i", b(self.screen == ScreenMode::AllMonitors));
+        if let Some((w, h)) = self.size {
+            put("desktopwidth", "i", &w.to_string());
+            put("desktopheight", "i", &h.to_string());
+        }
+        put("dynamic resolution", "i", b(self.dynamic_resolution));
+        put("session bpp", "i", &self.color_depth.to_string());
+        put("redirectclipboard", "i", b(self.clipboard));
+        let audio = match self.audio {
+            Audio::Local => "0",
+            Audio::Remote => "1",
+            Audio::Off => "2",
+        };
+        put("audiomode", "i", audio);
+        put("audiocapturemode", "i", b(self.microphone));
+        put("drivestoredirect", "s", if self.share_home { "*" } else { "" });
+        put("redirectprinters", "i", b(self.printers));
+        put("redirectsmartcards", "i", b(self.smartcards));
+        put("gatewayhostname", "s", &self.gateway);
+        put("gatewayusagemethod", "i", if self.gateway.is_empty() { "0" } else { "1" });
+        let network = match self.network {
+            Network::Auto => "7",
+            Network::Lan => "6",
+            Network::Broadband => "4",
+            Network::Modem => "1",
+        };
+        put("connection type", "i", network);
+        let certs = match self.certificates {
+            CertPolicy::Ask => "ask",
+            CertPolicy::TrustFirstUse => "tofu",
+            CertPolicy::Ignore => "ignore",
+        };
+        put(KEY_CERTS, "s", certs);
+        if !self.extra_args.is_empty() {
+            put(KEY_EXTRA, "s", &self.extra_args);
+        }
+        match self.client {
+            Client::Auto => {}
+            Client::Sdl => put(KEY_CLIENT, "s", "sdl"),
+            Client::X11 => put(KEY_CLIENT, "s", "x11"),
+        }
+        for (key, kind, value) in &self.other {
+            put(key, kind, value);
+        }
+        out
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Storage
+
+pub fn connections_dir() -> PathBuf {
+    gtk::glib::user_data_dir()
+        .join("rdp-launcher")
+        .join("connections")
+}
+
+/// Decodes an .rdp file: mstsc writes UTF-16LE with a BOM, others use UTF-8.
+fn decode(bytes: &[u8]) -> String {
+    let utf16 = |be: bool| {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| if be { u16::from_be_bytes([c[0], c[1]]) } else { u16::from_le_bytes([c[0], c[1]]) })
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    match bytes {
+        [0xFF, 0xFE, ..] => utf16(false),
+        [0xFE, 0xFF, ..] => utf16(true),
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
+/// Encodes as UTF-16LE with a BOM, which is what mstsc itself writes.
+fn encode(text: &str) -> Vec<u8> {
+    let mut out = vec![0xFF, 0xFE];
+    for unit in text.encode_utf16() {
+        out.extend_from_slice(&unit.to_le_bytes());
+    }
+    out
+}
+
+fn name_from_path(path: &Path) -> String {
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+pub fn read_file(path: &Path) -> io::Result<Profile> {
+    let mut profile = Profile::parse(&decode(&fs::read(path)?));
+    profile.name = name_from_path(path);
+    Ok(profile)
+}
+
+pub fn write_file(profile: &Profile, path: &Path) -> io::Result<()> {
+    let tmp = path.with_extension("rdp.tmp");
+    fs::write(&tmp, encode(&profile.to_rdp()))?;
+    fs::rename(&tmp, path)
+}
+
+pub fn load_all() -> Vec<Profile> {
+    let Ok(entries) = fs::read_dir(connections_dir()) else {
+        return Vec::new();
+    };
+    let mut profiles: Vec<Profile> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("rdp")))
+        .filter_map(|path| {
+            let mut profile = read_file(&path).ok()?;
+            profile.path = Some(path);
+            Some(profile)
+        })
+        .collect();
+    profiles.sort_by_key(|p| p.name.to_lowercase());
+    profiles
+}
+
+fn file_name_for(name: &str) -> String {
+    let cleaned: String = name
+        .trim()
+        .chars()
+        .map(|c| if c == '/' || c == '\0' || c.is_control() { '-' } else { c })
+        .collect();
+    let cleaned = cleaned.trim_start_matches('.').trim();
+    if cleaned.is_empty() {
+        "Connection".to_string()
+    } else {
+        cleaned.to_string()
+    }
+}
+
+/// Saves the profile under its name, renaming its file if the name changed
+/// and picking a unique file name if another connection already uses it.
+pub fn save(profile: &mut Profile) -> io::Result<()> {
+    let dir = connections_dir();
+    fs::create_dir_all(&dir)?;
+
+    let base = file_name_for(&profile.name);
+    let mut path = dir.join(format!("{base}.rdp"));
+    let mut n = 2;
+    while path.exists() && Some(&path) != profile.path.as_ref() {
+        path = dir.join(format!("{base} ({n}).rdp"));
+        n += 1;
+    }
+
+    write_file(profile, &path)?;
+    if let Some(old) = &profile.path
+        && *old != path
+    {
+        let _ = fs::remove_file(old);
+    }
+    profile.name = name_from_path(&path);
+    profile.path = Some(path);
+    Ok(())
+}
+
+pub fn delete(profile: &Profile) -> io::Result<()> {
+    match &profile.path {
+        Some(path) => fs::remove_file(path),
+        None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_mstsc_file() {
+        let text = "screen mode id:i:2\r\nuse multimon:i:1\r\ndesktopwidth:i:3840\r\n\
+                    full address:s:pc.example.com:3390\r\nusername:s:CORP\\alice\r\n\
+                    audiomode:i:2\r\ndrivestoredirect:s:*\r\nsome future key:i:5\r\n";
+        let bytes = encode(text);
+        let p = Profile::parse(&decode(&bytes));
+        assert_eq!(p.host, "pc.example.com:3390");
+        assert_eq!(p.username, "alice");
+        assert_eq!(p.domain, "CORP");
+        assert_eq!(p.screen, ScreenMode::AllMonitors);
+        assert_eq!(p.size, None);
+        assert_eq!(p.audio, Audio::Off);
+        assert!(p.share_home);
+        assert!(p.to_rdp().contains("some future key:i:5\r\n"));
+    }
+
+    #[test]
+    fn round_trips() {
+        let p = Profile {
+            host: "h".into(),
+            username: "u".into(),
+            domain: "d".into(),
+            size: Some((1920, 1080)),
+            network: Network::Lan,
+            certificates: CertPolicy::TrustFirstUse,
+            extra_args: "/gfx:AVC444".into(),
+            client: Client::X11,
+            ..Default::default()
+        };
+        let q = Profile::parse(&p.to_rdp());
+        assert_eq!(
+            (q.host, q.username, q.domain, q.size, q.network, q.certificates, q.extra_args, q.client),
+            (p.host, p.username, p.domain, p.size, p.network, p.certificates, p.extra_args, p.client)
+        );
+    }
+}

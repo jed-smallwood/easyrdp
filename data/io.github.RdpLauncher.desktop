@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Remote Desktop
+GenericName=Remote Desktop Client
+Comment=Connect to Windows computers with FreeRDP
+Exec=rdp-launcher
+Icon=preferences-desktop-remote-desktop
+Terminal=false
+Categories=Network;RemoteAccess;GTK;
+Keywords=RDP;FreeRDP;Windows;mstsc;
+StartupNotify=true
