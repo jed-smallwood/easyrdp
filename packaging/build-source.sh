@@ -50,8 +50,15 @@ tar -C "$out" --exclude="frontdesk-$version/debian" --sort=name --owner=0 --grou
     --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
     -cJf "$out/frontdesk_$version.orig.tar.xz" "frontdesk-$version"
 
-sign=()
-[ "${UNSIGNED:-}" = 1 ] && sign=(-us -uc)
+# Sign with GnuPG explicitly: newer dpkg defaults to Sequoia (sq), which
+# doesn't see keys created with gpg.
+if [ "${UNSIGNED:-}" = 1 ]; then
+    sign=(-us -uc)
+else
+    keyid=$(gpg --list-secret-keys --with-colons "$DEBEMAIL" 2>/dev/null | awk -F: '/^fpr/{print $10; exit}')
+    [ -n "$keyid" ] || { echo "No GnuPG secret key for $DEBEMAIL" >&2; exit 1; }
+    sign=(--sign-backend=gpg --sign-key="$keyid")
+fi
 
 first=1
 for s in "${series[@]}"; do
