@@ -21,6 +21,11 @@ endif
 override_dh_auto_install:
 	$(MAKE) install-files PREFIX=/usr DESTDIR=$(CURDIR)/debian/frontdesk
 
+# dh_clean deletes *.orig files, but vendored crates ship Cargo.toml.orig
+# and cargo verifies them against .cargo-checksum.json.
+override_dh_clean:
+	dh_clean -XCargo.toml.orig
+
 override_dh_auto_clean:
 	cargo clean --offline 2>/dev/null || true
 	rm -rf debian/cargo-home
