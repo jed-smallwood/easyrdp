@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn a square app-icon image into EasyRDP's hicolor icon set.
+"""Turn a square app-icon image into PlainRDP's hicolor icon set.
 
 Usage: make icon SRC=path/to/image.png   (or: python3 tools/make-icon.py image.png)
 
@@ -14,7 +14,7 @@ import sys
 
 from PIL import Image, ImageChops, ImageDraw, ImageStat
 
-APP_ID = "io.github.jed_smallwood.EasyRDP"
+APP_ID = "io.github.jed_smallwood.PlainRDP"
 SIZES = (512, 256, 128, 64, 48, 32, 16)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "icons", "hicolor")
 

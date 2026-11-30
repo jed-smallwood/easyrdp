@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Ubuntu source packages of a release for the Launchpad PPA.
 #
-#   git switch main && git tag -a v<version> -m "EasyRDP <version>"
+#   git switch main && git tag -a v<version> -m "PlainRDP <version>"
 #   DEBEMAIL=you@example.com packaging/build-source.sh [series ...]
 #
 # A release must be tagged: HEAD has to be the commit tagged v<version>
@@ -37,7 +37,7 @@ if [ "${UNSIGNED:-}" != 1 ]; then
     tag="v$version"
     if [ "$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)" != "$(git rev-parse HEAD)" ]; then
         echo "HEAD isn't tagged $tag. Releases are built from a tag on main:" >&2
-        echo "  git switch main && git pull && git tag -a $tag -m \"EasyRDP $version\"" >&2
+        echo "  git switch main && git pull && git tag -a $tag -m \"PlainRDP $version\"" >&2
         exit 1
     fi
     git fetch -q origin main
@@ -47,12 +47,12 @@ if [ "${UNSIGNED:-}" != 1 ]; then
     fi
 fi
 out="$repo/target/ppa"
-work="$out/easyrdp-$version"
+work="$out/plainrdp-$version"
 mkdir -p "$out"
 if [ -d "$work" ]; then rm -r -- "$work"; fi
 
-echo "==> Exporting HEAD ($(git rev-parse --short HEAD)) as easyrdp $version"
-git archive --format=tar --prefix="easyrdp-$version/" HEAD | tar -x -C "$out"
+echo "==> Exporting HEAD ($(git rev-parse --short HEAD)) as plainrdp $version"
+git archive --format=tar --prefix="plainrdp-$version/" HEAD | tar -x -C "$out"
 
 echo "==> Vendoring Rust dependencies"
 mkdir -p "$work/.cargo"
@@ -62,10 +62,10 @@ echo "==> Checking that it builds offline from the vendored sources"
 (cd "$work" && CARGO_HOME="$work/.cargo-home-check" cargo build --release --offline --locked --quiet)
 rm -r -- "$work/target" "$work/.cargo-home-check"
 
-echo "==> Creating easyrdp_$version.orig.tar.xz"
-tar -C "$out" --exclude="easyrdp-$version/debian" --sort=name --owner=0 --group=0 \
+echo "==> Creating plainrdp_$version.orig.tar.xz"
+tar -C "$out" --exclude="plainrdp-$version/debian" --sort=name --owner=0 --group=0 \
     --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
-    -cJf "$out/easyrdp_$version.orig.tar.xz" "easyrdp-$version"
+    -cJf "$out/plainrdp_$version.orig.tar.xz" "plainrdp-$version"
 
 # Sign with GnuPG explicitly: newer dpkg defaults to Sequoia (sq), which
 # doesn't see keys created with gpg.
@@ -83,7 +83,7 @@ for s in "${series[@]}"; do
     echo "==> Source package $pkgver for $s"
     sed -i "s/@DEBEMAIL@/$DEBEMAIL/" "$work/debian/control"
     cat > "$work/debian/changelog" <<EOF
-easyrdp ($pkgver) $s; urgency=medium
+plainrdp ($pkgver) $s; urgency=medium
 
   * Release $version for Ubuntu $s.
 
@@ -102,7 +102,7 @@ ls -1 "$out"/*_source.changes
 echo
 echo "Upload with:"
 for s in "${series[@]}"; do
-    echo "  dput ppa:siberian502/easyrdp $out/easyrdp_$version-1~${s}1_source.changes"
+    echo "  dput ppa:siberian502/plainrdp $out/plainrdp_$version-1~${s}1_source.changes"
 done
 if [ "${UNSIGNED:-}" != 1 ]; then
     echo

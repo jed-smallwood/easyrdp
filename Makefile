@@ -2,7 +2,7 @@
 # Packagers: `make install-files PREFIX=/usr DESTDIR=...` after building.
 PREFIX ?= $(HOME)/.local
 DESTDIR ?=
-APP_ID = io.github.jed_smallwood.EasyRDP
+APP_ID = io.github.jed_smallwood.PlainRDP
 ICON_SIZES = 16 32 48 64 128 256 512
 
 build:
@@ -12,7 +12,7 @@ install: build install-files
 	-gtk4-update-icon-cache -q -t -f $(PREFIX)/share/icons/hicolor 2>/dev/null || true
 
 install-files:
-	install -Dm755 target/release/easyrdp $(DESTDIR)$(PREFIX)/bin/easyrdp
+	install -Dm755 target/release/plainrdp $(DESTDIR)$(PREFIX)/bin/plainrdp
 	install -Dm644 data/$(APP_ID).desktop $(DESTDIR)$(PREFIX)/share/applications/$(APP_ID).desktop
 	install -Dm644 data/$(APP_ID).metainfo.xml $(DESTDIR)$(PREFIX)/share/metainfo/$(APP_ID).metainfo.xml
 	for size in $(ICON_SIZES); do \
@@ -21,7 +21,7 @@ install-files:
 	done
 
 uninstall:
-	rm -f $(PREFIX)/bin/easyrdp $(PREFIX)/share/applications/$(APP_ID).desktop
+	rm -f $(PREFIX)/bin/plainrdp $(PREFIX)/share/applications/$(APP_ID).desktop
 	rm -f $(PREFIX)/share/metainfo/$(APP_ID).metainfo.xml
 	rm -f $(PREFIX)/share/icons/hicolor/*/apps/$(APP_ID).png
 

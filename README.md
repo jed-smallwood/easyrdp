@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="data/icons/hicolor/128x128/apps/io.github.jed_smallwood.EasyRDP.png" width="128" alt="EasyRDP icon">
+  <img src="data/icons/hicolor/128x128/apps/io.github.jed_smallwood.PlainRDP.png" width="128" alt="PlainRDP icon">
 </p>
 
-<h1 align="center">EasyRDP</h1>
+<h1 align="center">PlainRDP</h1>
 
 <p align="center">
   A simple remote desktop client for Linux, built on FreeRDP.<br>
@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/main-window.png" width="600" alt="EasyRDP main window with Quick Connect and saved connections">
+  <img src="docs/screenshots/main-window.png" width="600" alt="PlainRDP main window with Quick Connect and saved connections">
 </p>
 
 ## Why
 
 [FreeRDP](https://www.freerdp.com/) is an excellent RDP implementation, but on
 its own it's a command-line tool with dozens of flags. Existing front ends tend
-to bury the useful settings in cluttered forms. EasyRDP keeps it simple:
+to bury the useful settings in cluttered forms. PlainRDP keeps it simple:
 type a computer name and connect, or save connections and open them with one
 click. FreeRDP does the actual remote desktop work, so you get its full
 protocol support (multi-monitor, RemoteFX/GFX, gateways, device redirection).
@@ -40,7 +40,7 @@ protocol support (multi-monitor, RemoteFX/GFX, gateways, device redirection).
 - **Errors you can act on.** FreeRDP's exit codes become messages like
   "Computer Not Found" or "Sign-in Failed", with a retry for wrong passwords
   and the FreeRDP log one click away.
-- **Sessions outlive the window.** Close EasyRDP while connected and the
+- **Sessions outlive the window.** Close PlainRDP while connected and the
   session keeps running; the app exits when the last session ends.
 
 <p align="center">
@@ -57,32 +57,32 @@ protocol support (multi-monitor, RemoteFX/GFX, gateways, device redirection).
 On Ubuntu 26.04 LTS or 26.10, install from the PPA:
 
 ```sh
-sudo add-apt-repository ppa:siberian502/easyrdp
-sudo apt install easyrdp
+sudo add-apt-repository ppa:siberian502/plainrdp
+sudo apt install plainrdp
 ```
 
 ### Build from source
 
-EasyRDP is written in Rust with GTK 4 and libadwaita. On Ubuntu:
+PlainRDP is written in Rust with GTK 4 and libadwaita. On Ubuntu:
 
 ```sh
 sudo apt install freerdp3-x11 freerdp3-sdl pkg-config build-essential \
     libgtk-4-dev libadwaita-1-dev libsecret-1-dev
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh   # if you don't have Rust
 
-git clone git@github.com:jed-smallwood/easyrdp.git
-cd easyrdp
+git clone git@github.com:jed-smallwood/plainrdp.git
+cd plainrdp
 make install
 ```
 
-This installs to `~/.local`. Launch **EasyRDP** from the app grid or run
-`easyrdp`. To remove it, run `make uninstall`.
+This installs to `~/.local`. Launch **PlainRDP** from the app grid or run
+`plainrdp`. To remove it, run `make uninstall`.
 
 ## Using it
 
 1. Type a computer name in **Quick Connect** and press Enter, or click **+** to
    save a connection.
-2. Click a saved connection to connect. If no password is stored, EasyRDP
+2. Click a saved connection to connect. If no password is stored, PlainRDP
    asks for one and can remember it.
 3. Use the **⋯** menu on a connection to edit, duplicate, export or delete it.
 
@@ -100,7 +100,7 @@ With the X11 client, the connection bar at the top of the screen does the same.
 
 ## FreeRDP clients: SDL vs X11
 
-EasyRDP can run either of FreeRDP's Linux clients, chosen per connection
+PlainRDP can run either of FreeRDP's Linux clients, chosen per connection
 under **Advanced → Client**:
 
 - **SDL** (`sdl-freerdp3`): native Wayland, GPU rendering, and graphical
@@ -113,22 +113,22 @@ bar and SDL otherwise, falling back to whichever is installed.
 
 One known issue: with GNOME Remote Desktop's remote login (GDM), the SDL client
 sends its multi-monitor layout too early after you sign in, and the server
-ends the session. EasyRDP works around this by turning off "Match Window
+ends the session. PlainRDP works around this by turning off "Match Window
 Size" for SDL multi-monitor sessions.
 
 ## Where things live
 
 | What                 | Where                                          |
 | -------------------- | ---------------------------------------------- |
-| Saved connections    | `~/.local/share/easyrdp/connections/*.rdp`   |
+| Saved connections    | `~/.local/share/plainrdp/connections/*.rdp`   |
 | Passwords            | Your login keyring (Secret Service)            |
-| Last session's log   | `~/.cache/easyrdp/<connection>.log`          |
+| Last session's log   | `~/.cache/plainrdp/<connection>.log`          |
 
 If a session drops unexpectedly, the log usually says why.
 
 ## Contributing
 
 Bug reports and pull requests are welcome at
-[GitHub issues](https://github.com/jed-smallwood/easyrdp/issues). See
+[GitHub issues](https://github.com/jed-smallwood/plainrdp/issues). See
 [DEVELOPMENT.md](DEVELOPMENT.md) for how the code is laid out and how releases
 are made.
