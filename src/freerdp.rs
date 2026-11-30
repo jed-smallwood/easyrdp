@@ -47,17 +47,44 @@ pub fn resolve_client(p: &Profile) -> Result<(PathBuf, Kind), String> {
         Client::Auto if wants_bar => &[Kind::X11, Kind::Sdl],
         Client::Auto => &[Kind::Sdl, Kind::X11],
     };
-    order
-        .iter()
-        .find_map(|&kind| {
-            let names = if kind == Kind::Sdl { SDL } else { X11 };
-            names.iter().find_map(glib::find_program_in_path).map(|path| (path, kind))
+    let mut found_old = false;
+    let found = order.iter().find_map(|&kind| {
+        let names = if kind == Kind::Sdl { SDL } else { X11 };
+        names.iter().find_map(|name| {
+            let path = glib::find_program_in_path(name)?;
+            // The unsuffixed names may be FreeRDP 2, which can't read
+            // arguments from stdin.
+            if !name.ends_with('3') && !is_freerdp3(&path) {
+                found_old = true;
+                return None;
+            }
+            Some((path, kind))
         })
-        .ok_or_else(|| match p.client {
+    });
+    if found.is_none() && found_old {
+        return Err("PlainRDP needs FreeRDP 3, but only an older version is installed. Install it with “sudo apt install freerdp3-sdl freerdp3-x11”.".into());
+    }
+    found.ok_or_else(|| match p.client {
             Client::X11 => "The X11 FreeRDP client isn't installed. Install it with “sudo apt install freerdp3-x11”.".into(),
             Client::Sdl => "The SDL FreeRDP client isn't installed. Install it with “sudo apt install freerdp3-sdl”.".into(),
             Client::Auto => "FreeRDP isn't installed. Install it with “sudo apt install freerdp3-sdl freerdp3-x11”.".into(),
         })
+}
+
+/// Whether the client at `path` reports a FreeRDP 3 (or later) version.
+fn is_freerdp3(path: &std::path::Path) -> bool {
+    let Ok(out) = std::process::Command::new(path).arg("--version").stdin(std::process::Stdio::null()).output() else {
+        return false;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    major_version(&text).is_some_and(|major| major >= 3)
+}
+
+/// Parses the major version from FreeRDP's `--version` output, e.g.
+/// "This is FreeRDP version 3.10.3 (…)".
+fn major_version(text: &str) -> Option<u32> {
+    let rest = &text[text.find("version ")? + "version ".len()..];
+    rest.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()
 }
 
 /// Builds the FreeRDP arguments for the given client. `auto_size` is used
@@ -192,6 +219,8 @@ pub enum Exit {
     Signal(i32),
     /// We stopped it (Disconnect).
     Stopped,
+    /// Its exit status couldn't be found out.
+    Unknown,
 }
 
 fn signal_name(sig: i32) -> String {
@@ -214,6 +243,9 @@ pub fn classify(exit: Exit, log: &str, host: &str) -> Ending {
     let code = match exit {
         Exit::Code(code) => code,
         Exit::Stopped => return Ending::Normal,
+        Exit::Unknown => {
+            return error("Connection Failed", "The FreeRDP client stopped for an unknown reason.".into(), false, log);
+        }
         Exit::Signal(sig) => {
             return error(
                 "FreeRDP Crashed",
@@ -271,10 +303,7 @@ pub fn log_path(name: &str) -> PathBuf {
 
 fn save_log(name: &str, client: &std::path::Path, args: &[String], exit: Exit, log: &str) {
     let path = log_path(name);
-    let shown: Vec<&str> = args
-        .iter()
-        .map(|a| if a.starts_with("/p:") { "/p:********" } else { a.as_str() })
-        .collect();
+    let shown: Vec<String> = args.iter().map(|a| redact(a)).collect();
     let text = format!(
         "client: {}\narguments: {}\nexit: {exit:?}\n\n{log}",
         client.display(),
@@ -283,8 +312,49 @@ fn save_log(name: &str, client: &std::path::Path, args: &[String], exit: Exit, l
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    if let Err(e) = std::fs::write(&path, text) {
+    if let Err(e) = write_private(&path, text.as_bytes()) {
         eprintln!("couldn't write {}: {e}", path.display());
+    }
+}
+
+/// Writes a file only the user can read.
+fn write_private(path: &std::path::Path, data: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)?;
+    // An older log may have been created with wider permissions.
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.write_all(data)
+}
+
+/// Hides passwords and other secrets in an argument before it's logged.
+fn redact(arg: &str) -> String {
+    const HIDDEN: &str = "********";
+    let Some((option, value)) = arg.split_once(':') else { return arg.to_string() };
+    match option.to_ascii_lowercase().as_str() {
+        "/p" | "/gp" | "/pth" | "/gat" | "/password" => format!("{option}:{HIDDEN}"),
+        // Comma-separated sub-options, e.g. /gateway:g:host,u:bob,p:secret
+        "/gateway" | "/g" => {
+            let parts: Vec<String> = value
+                .split(',')
+                .map(|part| match part.split_once(':') {
+                    Some((k, _)) if ["p", "password", "access-token", "bearer"].contains(&k.to_ascii_lowercase().as_str()) => {
+                        format!("{k}:{HIDDEN}")
+                    }
+                    _ => part.to_string(),
+                })
+                .collect();
+            format!("{option}:{}", parts.join(","))
+        }
+        // Proxy URLs can carry credentials: scheme://user:pass@host
+        "/proxy" => match value.rsplit_once('@') {
+            Some((_, host)) => {
+                let scheme = value.find("://").map(|i| &value[..i + 3]).unwrap_or("");
+                format!("{option}:{scheme}{HIDDEN}@{host}")
+            }
+            None => arg.to_string(),
+        },
+        _ => arg.to_string(),
     }
 }
 
@@ -293,6 +363,11 @@ fn save_log(name: &str, client: &std::path::Path, args: &[String], exit: Exit, l
 pub struct Session {
     process: gio::Subprocess,
     stopping: Rc<std::cell::Cell<bool>>,
+    id: u64,
+}
+
+thread_local! {
+    static NEXT_ID: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 impl Session {
@@ -301,8 +376,12 @@ impl Session {
         client: PathBuf,
         args: &[String],
         host: String,
-        on_end: impl FnOnce(Ending) + 'static,
+        on_end: impl FnOnce(u64, Ending) + 'static,
     ) -> Result<Session, String> {
+        let id = NEXT_ID.with(|n| {
+            n.set(n.get() + 1);
+            n.get()
+        });
         let argv = [client.as_os_str(), OsStr::new("/args-from:stdin")];
         let process = gio::Subprocess::newv(
             &argv,
@@ -316,24 +395,43 @@ impl Session {
         let on_end = Rc::new(RefCell::new(Some(on_end)));
         let stopping = Rc::new(std::cell::Cell::new(false));
         let (proc, stopped, name, args) = (process.clone(), stopping.clone(), name.to_string(), args.to_vec());
-        process.communicate_async(Some(&input), gio::Cancellable::NONE, move |result| {
-            let log = match &result {
-                Ok((Some(out), _)) => String::from_utf8_lossy(out).into_owned(),
-                _ => String::new(),
-            };
-            let exit = if proc.has_exited() {
-                Exit::Code(proc.exit_status())
-            } else if stopped.get() {
+        let finish = move |proc: &gio::Subprocess, log: String| {
+            // FreeRDP may catch SIGTERM and exit with a code, so a requested
+            // disconnect counts whatever the status.
+            let exit = if stopped.get() {
                 Exit::Stopped
-            } else {
+            } else if proc.has_exited() {
+                Exit::Code(proc.exit_status())
+            } else if proc.has_signaled() {
                 Exit::Signal(proc.term_sig())
+            } else {
+                Exit::Unknown
             };
             save_log(&name, &client, &args, exit, &log);
             if let Some(f) = on_end.borrow_mut().take() {
-                f(classify(exit, &log, &host));
+                f(id, classify(exit, &log, &host));
+            }
+        };
+        process.communicate_async(Some(&input), gio::Cancellable::NONE, move |result| match result {
+            Ok((out, _)) => {
+                let log = out.map(|o| String::from_utf8_lossy(&o).into_owned()).unwrap_or_default();
+                finish(&proc, log);
+            }
+            // E.g. FreeRDP exited before reading all its arguments. The
+            // output is lost, but wait for the process to learn its status.
+            Err(e) => {
+                let log = format!("Couldn't talk to FreeRDP: {e}");
+                let waited = proc.clone();
+                proc.wait_async(gio::Cancellable::NONE, move |_| finish(&waited, log));
             }
         });
-        Ok(Session { process, stopping })
+        Ok(Session { process, stopping, id })
+    }
+
+    /// Stays the same for the session's lifetime, unlike its map key, which
+    /// changes when the connection is renamed.
+    pub fn id(&self) -> u64 {
+        self.id
     }
 
     pub fn disconnect(&self) {
@@ -385,5 +483,23 @@ mod tests {
         assert!(matches!(classify(Exit::Code(134), "", "h"), Ending::Error { auth: true, .. }));
         assert!(matches!(classify(Exit::Code(140), "", "h"), Ending::Error { auth: false, .. }));
         assert!(matches!(classify(Exit::Code(200), "ERRCONNECT_LOGON_FAILURE", "h"), Ending::Error { auth: true, .. }));
+        assert!(matches!(classify(Exit::Unknown, "", "h"), Ending::Error { auth: false, .. }));
+    }
+
+    #[test]
+    fn redacts_secrets() {
+        assert_eq!(redact("/p:hunter2"), "/p:********");
+        assert_eq!(redact("/gp:Secret123"), "/gp:********");
+        assert_eq!(redact("/gateway:g:gw,u:bob,p:pw"), "/gateway:g:gw,u:bob,p:********");
+        assert_eq!(redact("/proxy:http://bob:pw@proxy:8080"), "/proxy:http://********@proxy:8080");
+        assert_eq!(redact("/v:host"), "/v:host");
+        assert_eq!(redact("+clipboard"), "+clipboard");
+    }
+
+    #[test]
+    fn reads_version() {
+        assert_eq!(major_version("This is FreeRDP version 3.10.3 (n/a)"), Some(3));
+        assert_eq!(major_version("This is FreeRDP version 2.11.5 (2.11.5)"), Some(2));
+        assert_eq!(major_version("nonsense"), None);
     }
 }
