@@ -38,7 +38,7 @@ impl Window {
     pub fn new(app: &adw::Application) -> Rc<Self> {
         let window = adw::ApplicationWindow::builder()
             .application(app)
-            .title("EasyRDP")
+            .title("PlainRDP")
             .default_width(520)
             .default_height(620)
             .width_request(360)
@@ -53,7 +53,7 @@ impl Window {
             .build();
         let menu = gio::Menu::new();
         menu.append(Some("_Import .rdp File…"), Some("win.import"));
-        menu.append(Some("_About EasyRDP"), Some("win.about"));
+        menu.append(Some("_About PlainRDP"), Some("win.about"));
         let menu_button = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
             .tooltip_text("Main Menu")
@@ -629,7 +629,7 @@ impl Window {
             .map(|(c, _)| c.display().to_string())
             .unwrap_or_else(|_| "not found".into());
         adw::AboutDialog::builder()
-            .application_name("EasyRDP")
+            .application_name("PlainRDP")
             .application_icon(crate::APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
             .comments(format!("A simple front end for FreeRDP.\n\nFreeRDP client: {client}"))

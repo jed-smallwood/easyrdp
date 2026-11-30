@@ -10,9 +10,14 @@ use libsecret::{Schema, SchemaAttributeType, SchemaFlags};
 
 use crate::profile::Profile;
 
-const SCHEMA: &str = "io.github.jed_smallwood.EasyRDP.Password";
-/// Passwords saved under the app's earlier names (Frontdesk, rdp-launcher).
-const LEGACY_SCHEMAS: &[&str] = &["io.github.jed_smallwood.EasyRDP.Password", "io.github.RdpLauncher.Password"];
+const SCHEMA: &str = "io.github.jed_smallwood.PlainRDP.Password";
+/// Passwords saved under the app's earlier names, newest first: EasyRDP,
+/// Frontdesk, rdp-launcher.
+const LEGACY_SCHEMAS: &[&str] = &[
+    "io.github.jed_smallwood.EasyRDP.Password",
+    "io.github.jed_smallwood.Frontdesk.Password",
+    "io.github.RdpLauncher.Password",
+];
 
 fn schema_named(name: &str) -> Schema {
     let attrs = HashMap::from([
@@ -82,5 +87,18 @@ pub fn clear(p: &Profile) {
     }
     if let Err(err) = libsecret::password_clear_sync(Some(&schema()), attributes(p), gtk::gio::Cancellable::NONE) {
         eprintln!("keyring clear failed: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_schemas_cover_every_earlier_name() {
+        assert!(!LEGACY_SCHEMAS.contains(&SCHEMA));
+        for old in ["EasyRDP", "Frontdesk", "RdpLauncher"] {
+            assert!(LEGACY_SCHEMAS.iter().any(|s| s.contains(&format!(".{old}.Password"))), "{old}");
+        }
     }
 }

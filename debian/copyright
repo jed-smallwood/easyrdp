@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: easyrdp
-Upstream-Contact: https://github.com/jed-smallwood/easyrdp/issues
-Source: https://github.com/jed-smallwood/easyrdp
+Upstream-Name: plainrdp
+Upstream-Contact: https://github.com/jed-smallwood/plainrdp/issues
+Source: https://github.com/jed-smallwood/plainrdp
 
 Files: *
 Copyright: 2026 Jed Smallwood

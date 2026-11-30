@@ -1,4 +1,4 @@
-# Developing EasyRDP
+# Developing PlainRDP
 
 Building needs Rust 1.92 or newer plus the GTK 4, libadwaita and libsecret
 development packages (see [Build from source](README.md#build-from-source)).
@@ -39,12 +39,12 @@ Every release is a tag `v<version>` on `main`, matching `version` in
 exactly that tag and the tag is on `origin/main`.
 
 1. In a pull request: bump `version` in `Cargo.toml`, add a `<release>` entry
-   to `data/io.github.jed_smallwood.EasyRDP.metainfo.xml`, and merge it.
+   to `data/io.github.jed_smallwood.PlainRDP.metainfo.xml`, and merge it.
 2. Tag the merge on `main`:
 
    ```sh
    git switch main && git pull
-   git tag -a v0.2.1 -m "EasyRDP 0.2.1"
+   git tag -a v0.2.1 -m "PlainRDP 0.2.1"
    ```
 
 3. Build the signed source packages (asks for the GPG key passphrase). The

@@ -11,7 +11,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use gtk::glib;
 
-pub const APP_ID: &str = "io.github.jed_smallwood.EasyRDP";
+pub const APP_ID: &str = "io.github.jed_smallwood.PlainRDP";
 
 fn main() -> glib::ExitCode {
     profile::migrate_from_old_names();

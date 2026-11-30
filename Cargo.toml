@@ -1,11 +1,11 @@
 [package]
-name = "easyrdp"
-version = "0.2.0"
+name = "plainrdp"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.92"
 description = "A simple remote desktop client for Linux, built on FreeRDP"
 license = "MIT"
-repository = "https://github.com/jed-smallwood/easyrdp"
+repository = "https://github.com/jed-smallwood/plainrdp"
 
 [dependencies]
 adw = { version = "0.9", package = "libadwaita", features = ["v1_7"] }

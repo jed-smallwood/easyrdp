@@ -2,7 +2,7 @@
 //!
 //! Standard mstsc keys are used wherever one exists, so the files open in
 //! Windows Remote Desktop too. Settings mstsc has no key for are stored under
-//! `x-easyrdp …` keys, and any key we don't understand is preserved as-is.
+//! `x-plainrdp …` keys, and any key we don't understand is preserved as-is.
 
 use std::fs;
 use std::io;
@@ -53,12 +53,12 @@ pub enum CertPolicy {
     Ignore,
 }
 
-const KEY_CERTS: &str = "x-easyrdp certificates";
-const KEY_EXTRA: &str = "x-easyrdp extra args";
-const KEY_CLIENT: &str = "x-easyrdp client";
-/// Earlier names of the app (rdp-launcher, then Frontdesk); their keys are
-/// still read.
-const LEGACY_KEY_PREFIXES: &[&str] = &["x-frontdesk ", "x-rdplauncher "];
+const KEY_CERTS: &str = "x-plainrdp certificates";
+const KEY_EXTRA: &str = "x-plainrdp extra args";
+const KEY_CLIENT: &str = "x-plainrdp client";
+/// Earlier names of the app (rdp-launcher, Frontdesk, EasyRDP); their keys
+/// are still read.
+const LEGACY_KEY_PREFIXES: &[&str] = &["x-easyrdp ", "x-frontdesk ", "x-rdplauncher "];
 
 #[derive(Clone, Debug)]
 pub struct Profile {
@@ -173,7 +173,7 @@ impl Profile {
             let int = || value.trim().parse::<i64>().unwrap_or(0);
             let key_lower = key.trim().to_ascii_lowercase();
             let key_lower = match LEGACY_KEY_PREFIXES.iter().find_map(|p| key_lower.strip_prefix(p)) {
-                Some(rest) => format!("x-easyrdp {rest}"),
+                Some(rest) => format!("x-plainrdp {rest}"),
                 None => key_lower,
             };
             match key_lower.as_str() {
@@ -324,18 +324,18 @@ impl Profile {
 // Storage
 
 pub fn connections_dir() -> PathBuf {
-    gtk::glib::user_data_dir().join("easyrdp").join("connections")
+    gtk::glib::user_data_dir().join("plainrdp").join("connections")
 }
 
-/// Moves data and logs from the app's earlier names (Frontdesk, before that
-/// rdp-launcher) the first time EasyRDP runs.
+/// Moves data and logs from the app's earlier names (EasyRDP, Frontdesk,
+/// rdp-launcher; newest first) the first time PlainRDP runs.
 pub fn migrate_from_old_names() {
     for base in [gtk::glib::user_data_dir(), gtk::glib::user_cache_dir()] {
-        let new = base.join("easyrdp");
+        let new = base.join("plainrdp");
         if new.exists() {
             continue;
         }
-        if let Some(old) = ["frontdesk", "rdp-launcher"].map(|n| base.join(n)).into_iter().find(|d| d.is_dir())
+        if let Some(old) = ["easyrdp", "frontdesk", "rdp-launcher"].map(|n| base.join(n)).into_iter().find(|d| d.is_dir())
             && let Err(e) = fs::rename(&old, &new)
         {
             eprintln!("couldn't move {} to {}: {e}", old.display(), new.display());
@@ -475,12 +475,16 @@ mod tests {
 
     #[test]
     fn reads_legacy_keys() {
-        let p = Profile::parse("full address:s:h\nx-rdplauncher client:s:x11\nx-frontdesk certificates:s:tofu\n");
+        let p = Profile::parse(
+            "full address:s:h\nx-rdplauncher client:s:x11\nx-frontdesk certificates:s:tofu\nx-easyrdp extra args:s:/log-level:WARN\n",
+        );
         assert_eq!(p.client, Client::X11);
         assert_eq!(p.certificates, CertPolicy::TrustFirstUse);
         let out = p.to_rdp();
-        assert!(out.contains("x-easyrdp client:s:x11") && out.contains("x-easyrdp certificates:s:tofu"));
-        assert!(!out.contains("rdplauncher") && !out.contains("x-frontdesk"));
+        assert!(out.contains("x-plainrdp client:s:x11") && out.contains("x-plainrdp certificates:s:tofu"));
+        assert_eq!(p.extra_args, "/log-level:WARN");
+        assert!(out.contains("x-plainrdp extra args:s:/log-level:WARN"));
+        assert!(!out.contains("rdplauncher") && !out.contains("x-frontdesk") && !out.contains("x-easyrdp"));
     }
 
     #[test]
