@@ -126,29 +126,9 @@ Size" for SDL multi-monitor sessions.
 
 If a session drops unexpectedly, the log usually says why.
 
-## Development
+## Contributing
 
-```sh
-cargo run              # run from the source tree
-cargo test             # .rdp parsing, argument building, exit-code mapping
-make icon SRC=img.png  # regenerate the icon set from a square image
-```
-
-| File                | What it does                                         |
-| ------------------- | ---------------------------------------------------- |
-| `src/profile.rs`    | Connection model, `.rdp` reading/writing, storage    |
-| `src/freerdp.rs`    | Picking a client, building arguments, exit codes     |
-| `src/credentials.rs`| Keyring access                                       |
-| `src/window.rs`     | Main window, connecting, error handling              |
-| `src/editor.rs`     | The connection editor                                |
-| `src/prompt.rs`     | The sign-in prompt                                   |
-
-### Releasing to the PPA
-
-```sh
-DEBEMAIL=frontdesk.frays208@passmail.com packaging/build-source.sh   # signs; asks for the key passphrase
-dput ppa:siberian502/easyrdp target/ppa/easyrdp_<version>-1~<series>1_source.changes
-```
-
-Bump `version` in `Cargo.toml` (and the release in the metainfo file) before
-each new release.
+Bug reports and pull requests are welcome at
+[GitHub issues](https://github.com/jed-smallwood/easyrdp/issues). See
+[DEVELOPMENT.md](DEVELOPMENT.md) for how the code is laid out and how releases
+are made.
