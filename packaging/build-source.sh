@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Builds Ubuntu source packages of the current commit for the Launchpad PPA.
+# Builds Ubuntu source packages of a release for the Launchpad PPA.
 #
+#   git switch main && git tag -a v<version> -m "EasyRDP <version>"
 #   DEBEMAIL=you@example.com packaging/build-source.sh [series ...]
 #
+# A release must be tagged: HEAD has to be the commit tagged v<version>
+# (the version in Cargo.toml), and that commit has to be on origin/main.
 # Default series: resolute (26.04 LTS) and stonking (26.10).
-# Set UNSIGNED=1 to skip GPG signing (for local test builds only).
+# Set UNSIGNED=1 for an unsigned local test build of any commit.
 #
 # Launchpad builds offline, so every Rust dependency is vendored into the
 # .orig tarball together with a .cargo/config.toml that points cargo at it.
@@ -29,6 +32,20 @@ if ! git diff --quiet HEAD --; then
 fi
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+
+if [ "${UNSIGNED:-}" != 1 ]; then
+    tag="v$version"
+    if [ "$(git rev-parse -q --verify "refs/tags/$tag^{commit}" || true)" != "$(git rev-parse HEAD)" ]; then
+        echo "HEAD isn't tagged $tag. Releases are built from a tag on main:" >&2
+        echo "  git switch main && git pull && git tag -a $tag -m \"EasyRDP $version\"" >&2
+        exit 1
+    fi
+    git fetch -q origin main
+    if ! git merge-base --is-ancestor HEAD origin/main; then
+        echo "$tag isn't on origin/main yet. Merge the pull request and push first." >&2
+        exit 1
+    fi
+fi
 out="$repo/target/ppa"
 work="$out/easyrdp-$version"
 mkdir -p "$out"
@@ -87,3 +104,8 @@ echo "Upload with:"
 for s in "${series[@]}"; do
     echo "  dput ppa:siberian502/easyrdp $out/easyrdp_$version-1~${s}1_source.changes"
 done
+if [ "${UNSIGNED:-}" != 1 ]; then
+    echo
+    echo "Then publish the tag and its GitHub release:"
+    echo "  git push origin v$version && gh release create v$version --verify-tag --notes-file <notes>"
+fi

@@ -18,23 +18,53 @@ make icon SRC=img.png  # regenerate the icon set from a square image
 | `src/editor.rs`     | The connection editor                                |
 | `src/prompt.rs`     | The sign-in prompt                                   |
 
-## Releasing to the PPA
+## Branches and pull requests
+
+`main` only ever holds work that is released or ready to release. Each change
+is made on its own short-lived branch (`new-icon`, `fix-clipboard`, ...),
+pushed, and opened as a pull request so it can be reviewed on GitHub before
+it's merged. Merged branches are deleted.
 
 ```sh
-DEBEMAIL=frontdesk.frays208@passmail.com packaging/build-source.sh   # signs; asks for the key passphrase
-dput ppa:siberian502/easyrdp target/ppa/easyrdp_<version>-1~<series>1_source.changes
+git switch -c my-change main
+# ... commit ...
+git push -u origin my-change
+gh pr create --fill
 ```
 
-Before each release:
+## Releasing
 
-1. Bump `version` in `Cargo.toml`, add a `<release>` entry to
-   `data/io.github.jed_smallwood.EasyRDP.metainfo.xml`, and commit. The
-   script refuses to run with uncommitted changes.
-2. Run the script. It vendors the Rust crates (Launchpad builds offline),
-   checks that the vendored tree builds, and writes signed source packages for
-   each supported Ubuntu release to `target/ppa/`.
-3. Upload each `_source.changes` file with the `dput` lines it prints.
-   Launchpad builds and publishes them within about half an hour.
+Every release is a tag `v<version>` on `main`, matching `version` in
+`Cargo.toml`. `packaging/build-source.sh` refuses to sign a build unless HEAD is
+exactly that tag and the tag is on `origin/main`.
+
+1. In a pull request: bump `version` in `Cargo.toml`, add a `<release>` entry
+   to `data/io.github.jed_smallwood.EasyRDP.metainfo.xml`, and merge it.
+2. Tag the merge on `main`:
+
+   ```sh
+   git switch main && git pull
+   git tag -a v0.2.1 -m "EasyRDP 0.2.1"
+   ```
+
+3. Build the signed source packages (asks for the GPG key passphrase). The
+   script vendors the Rust crates, since Launchpad builds offline, checks that
+   the vendored tree builds, and writes packages for each supported Ubuntu
+   release to `target/ppa/`:
+
+   ```sh
+   DEBEMAIL=frontdesk.frays208@passmail.com packaging/build-source.sh
+   ```
+
+4. Upload with the `dput` lines it prints. Launchpad builds and publishes the
+   packages, usually within an hour.
+5. Push the tag and create the GitHub release from it:
+
+   ```sh
+   git push origin v0.2.1
+   gh release create v0.2.1 --verify-tag --notes "..."
+   ```
 
 Uploads must be signed with the maintainer's GPG key, which Launchpad checks;
-nobody else can publish to the PPA.
+nobody else can publish to the PPA. For an unsigned test build of any commit,
+run the script with `UNSIGNED=1`.
