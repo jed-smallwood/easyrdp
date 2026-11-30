@@ -533,6 +533,29 @@ mod tests {
     }
 
     #[test]
+    fn import_resets_risky_settings() {
+        let dir = std::env::temp_dir().join(format!("plainrdp-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Work.rdp");
+        let risky = "full address:s:h\r\ndrivestoredirect:s:*\r\n\
+                     x-plainrdp certificates:s:ignore\r\nx-easyrdp extra args:s:/drive:root,/\r\n";
+        fs::write(&path, encode(risky)).unwrap();
+        let (p, reset) = import_file(&path).unwrap();
+        assert_eq!(p.name, "Work");
+        assert_eq!(p.certificates, CertPolicy::Ask);
+        assert!(p.extra_args.is_empty() && !p.share_home);
+        assert_eq!(reset, ["certificate checking", "extra arguments", "home folder sharing"]);
+        assert!(!p.to_rdp().contains("/drive:root"));
+
+        // Safe settings come through untouched, with nothing reported.
+        fs::write(&path, "full address:s:h\r\nx-plainrdp certificates:s:tofu\r\n").unwrap();
+        let (p, reset) = import_file(&path).unwrap();
+        assert_eq!(p.certificates, CertPolicy::TrustFirstUse);
+        assert!(reset.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn set_user_without_domain_clears_it() {
         let mut p = Profile { username: "alice".into(), domain: "CORP".into(), ..Default::default() };
         p.set_user("bob");
