@@ -47,6 +47,20 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.3.1" date="2026-11-30">
+      <description>
+        <p>Fixes and safety improvements:</p>
+        <ul>
+          <li>Renaming a connection while it is connected no longer closes the app, and the session still ends cleanly afterwards</li>
+          <li>Disconnecting no longer shows an error</li>
+          <li>Errors from a session are shown even when the window was closed while other sessions were running</li>
+          <li>Entering a username without a domain no longer keeps the previous domain</li>
+          <li>Imported connections can't turn off certificate checks, add extra FreeRDP arguments or share your home folder</li>
+          <li>Passwords in extra arguments are hidden in session logs, and the logs are readable only by you</li>
+          <li>Older FreeRDP 2 clients are detected and reported instead of failing with exit code 128</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-11-30">
       <description>
         <p>Renamed from EasyRDP to PlainRDP, as another project already uses the EasyRDP name. Saved connections and passwords carry over automatically, including passwords saved under Frontdesk.</p>
