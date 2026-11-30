@@ -19,7 +19,7 @@ ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
 endif
 
 override_dh_auto_install:
-	$(MAKE) install-files PREFIX=/usr DESTDIR=$(CURDIR)/debian/frontdesk
+	$(MAKE) install-files PREFIX=/usr DESTDIR=$(CURDIR)/debian/easyrdp
 
 # dh_clean deletes *.orig files, but vendored crates ship Cargo.toml.orig
 # and cargo verifies them against .cargo-checksum.json.

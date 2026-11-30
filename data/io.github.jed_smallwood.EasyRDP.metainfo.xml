@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>io.github.jed_smallwood.Frontdesk</id>
-  <name>Frontdesk</name>
+  <id>io.github.jed_smallwood.EasyRDP</id>
+  <name>EasyRDP</name>
   <summary>Simple remote desktop client built on FreeRDP</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
@@ -10,7 +10,7 @@
   </developer>
   <description>
     <p>
-      Frontdesk connects to Windows and other RDP computers. Type a computer
+      EasyRDP connects to Windows and other RDP computers. Type a computer
       name and connect, or save connections and open them with one click.
       FreeRDP does the remote desktop work, so you get its full protocol
       support.
@@ -24,16 +24,19 @@
       <li>Clear error messages instead of raw FreeRDP output</li>
     </ul>
   </description>
-  <launchable type="desktop-id">io.github.jed_smallwood.Frontdesk.desktop</launchable>
-  <url type="homepage">https://github.com/jed-smallwood/frontdesk</url>
-  <url type="bugtracker">https://github.com/jed-smallwood/frontdesk/issues</url>
+  <replaces>
+    <id>io.github.jed_smallwood.Frontdesk</id>
+  </replaces>
+  <launchable type="desktop-id">io.github.jed_smallwood.EasyRDP.desktop</launchable>
+  <url type="homepage">https://github.com/jed-smallwood/easyrdp</url>
+  <url type="bugtracker">https://github.com/jed-smallwood/easyrdp/issues</url>
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/jed-smallwood/frontdesk/master/docs/screenshots/main-window.png</image>
+      <image>https://raw.githubusercontent.com/jed-smallwood/easyrdp/master/docs/screenshots/main-window.png</image>
       <caption>Quick Connect and saved connections</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/jed-smallwood/frontdesk/master/docs/screenshots/editor-display.png</image>
+      <image>https://raw.githubusercontent.com/jed-smallwood/easyrdp/master/docs/screenshots/editor-display.png</image>
       <caption>Editing a connection</caption>
     </screenshot>
   </screenshots>
@@ -43,6 +46,11 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.2.0" date="2026-11-29">
+      <description>
+        <p>Renamed from Frontdesk to EasyRDP. Saved connections and passwords carry over automatically.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-29"/>
   </releases>
 </component>

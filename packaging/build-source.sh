@@ -30,12 +30,12 @@ fi
 
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 out="$repo/target/ppa"
-work="$out/frontdesk-$version"
+work="$out/easyrdp-$version"
 mkdir -p "$out"
 if [ -d "$work" ]; then rm -r -- "$work"; fi
 
-echo "==> Exporting HEAD ($(git rev-parse --short HEAD)) as frontdesk $version"
-git archive --format=tar --prefix="frontdesk-$version/" HEAD | tar -x -C "$out"
+echo "==> Exporting HEAD ($(git rev-parse --short HEAD)) as easyrdp $version"
+git archive --format=tar --prefix="easyrdp-$version/" HEAD | tar -x -C "$out"
 
 echo "==> Vendoring Rust dependencies"
 mkdir -p "$work/.cargo"
@@ -45,10 +45,10 @@ echo "==> Checking that it builds offline from the vendored sources"
 (cd "$work" && CARGO_HOME="$work/.cargo-home-check" cargo build --release --offline --locked --quiet)
 rm -r -- "$work/target" "$work/.cargo-home-check"
 
-echo "==> Creating frontdesk_$version.orig.tar.xz"
-tar -C "$out" --exclude="frontdesk-$version/debian" --sort=name --owner=0 --group=0 \
+echo "==> Creating easyrdp_$version.orig.tar.xz"
+tar -C "$out" --exclude="easyrdp-$version/debian" --sort=name --owner=0 --group=0 \
     --numeric-owner --mtime="@$(git log -1 --format=%ct)" \
-    -cJf "$out/frontdesk_$version.orig.tar.xz" "frontdesk-$version"
+    -cJf "$out/easyrdp_$version.orig.tar.xz" "easyrdp-$version"
 
 # Sign with GnuPG explicitly: newer dpkg defaults to Sequoia (sq), which
 # doesn't see keys created with gpg.
@@ -66,7 +66,7 @@ for s in "${series[@]}"; do
     echo "==> Source package $pkgver for $s"
     sed -i "s/@DEBEMAIL@/$DEBEMAIL/" "$work/debian/control"
     cat > "$work/debian/changelog" <<EOF
-frontdesk ($pkgver) $s; urgency=medium
+easyrdp ($pkgver) $s; urgency=medium
 
   * Release $version for Ubuntu $s.
 
@@ -85,5 +85,5 @@ ls -1 "$out"/*_source.changes
 echo
 echo "Upload with:"
 for s in "${series[@]}"; do
-    echo "  dput ppa:siberian502/frontdesk $out/frontdesk_$version-1~${s}1_source.changes"
+    echo "  dput ppa:siberian502/easyrdp $out/easyrdp_$version-1~${s}1_source.changes"
 done

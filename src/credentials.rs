@@ -10,9 +10,9 @@ use libsecret::{Schema, SchemaAttributeType, SchemaFlags};
 
 use crate::profile::Profile;
 
-const SCHEMA: &str = "io.github.jed_smallwood.Frontdesk.Password";
-/// Passwords saved while the app was called rdp-launcher.
-const LEGACY_SCHEMA: &str = "io.github.RdpLauncher.Password";
+const SCHEMA: &str = "io.github.jed_smallwood.EasyRDP.Password";
+/// Passwords saved under the app's earlier names (Frontdesk, rdp-launcher).
+const LEGACY_SCHEMAS: &[&str] = &["io.github.jed_smallwood.EasyRDP.Password", "io.github.RdpLauncher.Password"];
 
 fn schema_named(name: &str) -> Schema {
     let attrs = HashMap::from([
@@ -27,16 +27,18 @@ fn schema() -> Schema {
     schema_named(SCHEMA)
 }
 
-/// Moves a password saved under the old name to the current schema.
+/// Moves a password saved under an earlier name to the current schema.
 fn migrate_legacy(p: &Profile) -> Option<String> {
-    let legacy = schema_named(LEGACY_SCHEMA);
-    let found: String = libsecret::password_lookup_sync(Some(&legacy), attributes(p), gtk::gio::Cancellable::NONE)
-        .ok()??
-        .into();
-    if store(p, &found).is_ok() {
-        let _ = libsecret::password_clear_sync(Some(&legacy), attributes(p), gtk::gio::Cancellable::NONE);
-    }
-    Some(found)
+    LEGACY_SCHEMAS.iter().find_map(|name| {
+        let legacy = schema_named(name);
+        let found: String = libsecret::password_lookup_sync(Some(&legacy), attributes(p), gtk::gio::Cancellable::NONE)
+            .ok()??
+            .into();
+        if store(p, &found).is_ok() {
+            let _ = libsecret::password_clear_sync(Some(&legacy), attributes(p), gtk::gio::Cancellable::NONE);
+        }
+        Some(found)
+    })
 }
 
 fn attributes(p: &Profile) -> HashMap<&str, &str> {

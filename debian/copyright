@@ -1,7 +1,7 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-Upstream-Name: frontdesk
-Upstream-Contact: https://github.com/jed-smallwood/frontdesk/issues
-Source: https://github.com/jed-smallwood/frontdesk
+Upstream-Name: easyrdp
+Upstream-Contact: https://github.com/jed-smallwood/easyrdp/issues
+Source: https://github.com/jed-smallwood/easyrdp
 
 Files: *
 Copyright: 2026 Jed Smallwood

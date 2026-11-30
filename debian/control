@@ -1,4 +1,4 @@
-Source: frontdesk
+Source: easyrdp
 Section: net
 Priority: optional
 Maintainer: Jed Smallwood <@DEBEMAIL@>
@@ -10,12 +10,12 @@ Build-Depends: debhelper-compat (= 13),
                libadwaita-1-dev (>= 1.7),
                libsecret-1-dev
 Standards-Version: 4.7.0
-Homepage: https://github.com/jed-smallwood/frontdesk
-Vcs-Browser: https://github.com/jed-smallwood/frontdesk
-Vcs-Git: https://github.com/jed-smallwood/frontdesk.git
+Homepage: https://github.com/jed-smallwood/easyrdp
+Vcs-Browser: https://github.com/jed-smallwood/easyrdp
+Vcs-Git: https://github.com/jed-smallwood/easyrdp.git
 Rules-Requires-Root: no
 
-Package: frontdesk
+Package: easyrdp
 Architecture: any
 Depends: ${shlibs:Depends},
          ${misc:Depends},
@@ -24,7 +24,7 @@ Recommends: freerdp3-x11,
             freerdp3-sdl,
             gnome-keyring | kwalletmanager
 Description: simple remote desktop client built on FreeRDP
- Frontdesk is a GTK 4 / libadwaita front end for FreeRDP, in the spirit of
+ EasyRDP is a GTK 4 / libadwaita front end for FreeRDP, in the spirit of
  Windows' Remote Desktop Connection. Type a computer name and connect, or
  save connections and open them with one click.
  .

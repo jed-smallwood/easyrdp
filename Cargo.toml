@@ -1,11 +1,11 @@
 [package]
-name = "frontdesk"
-version = "0.1.0"
+name = "easyrdp"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.92"
 description = "A simple remote desktop client for Linux, built on FreeRDP"
 license = "MIT"
-repository = "https://github.com/jed-smallwood/frontdesk"
+repository = "https://github.com/jed-smallwood/easyrdp"
 
 [dependencies]
 adw = { version = "0.9", package = "libadwaita", features = ["v1_7"] }

@@ -1,10 +1,10 @@
 [Desktop Entry]
 Type=Application
-Name=Frontdesk
+Name=EasyRDP
 GenericName=Remote Desktop Client
 Comment=Connect to remote desktops with FreeRDP
-Exec=frontdesk
-Icon=io.github.jed_smallwood.Frontdesk
+Exec=easyrdp
+Icon=io.github.jed_smallwood.EasyRDP
 Terminal=false
 Categories=Network;RemoteAccess;GTK;
 Keywords=RDP;FreeRDP;Remote Desktop;Windows;mstsc;
