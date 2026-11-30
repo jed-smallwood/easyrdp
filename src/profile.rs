@@ -151,6 +151,7 @@ impl Profile {
                 self.username = user.to_string();
             }
             None => {
+                self.domain.clear();
                 self.username = input.to_string();
             }
         }
@@ -246,7 +247,13 @@ impl Profile {
         if !fullscreen && width > 0 && height > 0 {
             p.size = Some((width, height));
         }
-        p.share_home = !drives.is_empty();
+        // Only "*" (all drives) maps to sharing the home folder; anything
+        // more specific is kept as-is rather than widened.
+        if drives == "*" {
+            p.share_home = true;
+        } else if !drives.is_empty() {
+            p.other.push(("drivestoredirect".into(), "s".into(), drives));
+        }
         if gateway_usage == 0 {
             p.gateway.clear();
         }
@@ -287,7 +294,10 @@ impl Profile {
         };
         put("audiomode", "i", audio);
         put("audiocapturemode", "i", b(self.microphone));
-        put("drivestoredirect", "s", if self.share_home { "*" } else { "" });
+        let kept_drives = self.other.iter().any(|(k, _, _)| k.eq_ignore_ascii_case("drivestoredirect"));
+        if self.share_home || !kept_drives {
+            put("drivestoredirect", "s", if self.share_home { "*" } else { "" });
+        }
         put("redirectprinters", "i", b(self.printers));
         put("redirectsmartcards", "i", b(self.smartcards));
         put("gatewayhostname", "s", &self.gateway);
@@ -314,6 +324,9 @@ impl Profile {
             Client::X11 => put(KEY_CLIENT, "s", "x11"),
         }
         for (key, kind, value) in &self.other {
+            if self.share_home && key.eq_ignore_ascii_case("drivestoredirect") {
+                continue;
+            }
             put(key, kind, value);
         }
         out
@@ -380,6 +393,27 @@ pub fn read_file(path: &Path) -> io::Result<Profile> {
     let mut profile = Profile::parse(&decode(&fs::read(path)?));
     profile.name = name_from_path(path);
     Ok(profile)
+}
+
+/// Reads an .rdp file from outside the app. Settings that weaken security
+/// or reach the local machine are turned off, since the file may come from
+/// anyone; the returned list names what was reset.
+pub fn import_file(path: &Path) -> io::Result<(Profile, Vec<&'static str>)> {
+    let mut profile = read_file(path)?;
+    let mut reset = Vec::new();
+    if profile.certificates == CertPolicy::Ignore {
+        profile.certificates = CertPolicy::Ask;
+        reset.push("certificate checking");
+    }
+    if !profile.extra_args.trim().is_empty() {
+        profile.extra_args.clear();
+        reset.push("extra arguments");
+    }
+    if profile.share_home {
+        profile.share_home = false;
+        reset.push("home folder sharing");
+    }
+    Ok((profile, reset))
 }
 
 pub fn write_file(profile: &Profile, path: &Path) -> io::Result<()> {
@@ -485,6 +519,47 @@ mod tests {
         assert_eq!(p.extra_args, "/log-level:WARN");
         assert!(out.contains("x-plainrdp extra args:s:/log-level:WARN"));
         assert!(!out.contains("rdplauncher") && !out.contains("x-frontdesk") && !out.contains("x-easyrdp"));
+    }
+
+    #[test]
+    fn keeps_specific_drives() {
+        let p = Profile::parse("full address:s:h\ndrivestoredirect:s:DynamicDrives\n");
+        assert!(!p.share_home);
+        let out = p.to_rdp();
+        assert_eq!(out.matches("drivestoredirect").count(), 1);
+        assert!(out.contains("drivestoredirect:s:DynamicDrives"));
+        let shared = Profile { share_home: true, ..p };
+        assert!(shared.to_rdp().contains("drivestoredirect:s:*") && shared.to_rdp().matches("drivestoredirect").count() == 1);
+    }
+
+    #[test]
+    fn import_resets_risky_settings() {
+        let dir = std::env::temp_dir().join(format!("plainrdp-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("Work.rdp");
+        let risky = "full address:s:h\r\ndrivestoredirect:s:*\r\n\
+                     x-plainrdp certificates:s:ignore\r\nx-easyrdp extra args:s:/drive:root,/\r\n";
+        fs::write(&path, encode(risky)).unwrap();
+        let (p, reset) = import_file(&path).unwrap();
+        assert_eq!(p.name, "Work");
+        assert_eq!(p.certificates, CertPolicy::Ask);
+        assert!(p.extra_args.is_empty() && !p.share_home);
+        assert_eq!(reset, ["certificate checking", "extra arguments", "home folder sharing"]);
+        assert!(!p.to_rdp().contains("/drive:root"));
+
+        // Safe settings come through untouched, with nothing reported.
+        fs::write(&path, "full address:s:h\r\nx-plainrdp certificates:s:tofu\r\n").unwrap();
+        let (p, reset) = import_file(&path).unwrap();
+        assert_eq!(p.certificates, CertPolicy::TrustFirstUse);
+        assert!(reset.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn set_user_without_domain_clears_it() {
+        let mut p = Profile { username: "alice".into(), domain: "CORP".into(), ..Default::default() };
+        p.set_user("bob");
+        assert_eq!((p.domain.as_str(), p.username.as_str()), ("", "bob"));
     }
 
     #[test]

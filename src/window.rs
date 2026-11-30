@@ -373,10 +373,10 @@ impl Window {
 
         let key = session_key(&p);
         let weak = Rc::downgrade(self);
-        let (ended_key, ended_profile) = (key.clone(), p.clone());
-        let session = Session::start(&p.name, client, &args, p.host.clone(), move |ending| {
+        let ended_profile = p.clone();
+        let session = Session::start(&p.name, client, &args, p.host.clone(), move |id, ending| {
             if let Some(this) = weak.upgrade() {
-                this.session_ended(&ended_key, ended_profile, ending);
+                this.session_ended(id, ended_profile, ending);
             }
         });
         match session {
@@ -420,15 +420,25 @@ impl Window {
         }
     }
 
-    fn session_ended(self: &Rc<Self>, key: &str, p: Profile, ending: Ending) {
-        self.sessions.borrow_mut().remove(key);
+    fn session_ended(self: &Rc<Self>, id: u64, p: Profile, ending: Ending) {
+        // The session may have moved to a new key if its connection was
+        // renamed, so find it by id. Use the connection as it is now.
+        let key = self.sessions.borrow().iter().find(|(_, s)| s.id() == id).map(|(k, _)| k.clone());
+        let p = match key {
+            Some(key) => {
+                self.sessions.borrow_mut().remove(&key);
+                self.profiles.borrow().iter().find(|o| session_key(o) == key).cloned().unwrap_or(p)
+            }
+            None => p,
+        };
         self.rebuild_rows();
 
-        // The launcher was closed while this session ran; finish quitting.
-        if !self.window.is_visible() && self.sessions.borrow().is_empty() {
+        // The launcher was closed while sessions ran. Bring it back to show
+        // an error; otherwise quit once the last session has ended.
+        if !self.window.is_visible() {
             if matches!(ending, Ending::Error { .. }) {
                 self.window.present();
-            } else {
+            } else if self.sessions.borrow().is_empty() {
                 self.window.close();
                 return;
             }
@@ -512,11 +522,15 @@ impl Window {
                 this.toast(&format!("Couldn't save the password: {e}"));
             }
             // A renamed connection keeps its running session.
+            // (The removal is its own statement: a borrow in an `if let`
+            // condition lasts until the end of the block.)
             if let Some(old) = &before.path
                 && Some(old) != p.path.as_ref()
-                && let Some(s) = this.sessions.borrow_mut().remove(&old.display().to_string())
             {
-                this.sessions.borrow_mut().insert(session_key(&p), s);
+                let moved = this.sessions.borrow_mut().remove(&old.display().to_string());
+                if let Some(s) = moved {
+                    this.sessions.borrow_mut().insert(session_key(&p), s);
+                }
             }
             this.reload();
         });
@@ -591,10 +605,22 @@ impl Window {
         dialog.open_multiple(Some(&self.window), gio::Cancellable::NONE, move |result| {
             let (Some(this), Ok(files)) = (weak.upgrade(), result) else { return };
             let mut imported = 0;
+            let mut reset: Vec<&str> = Vec::new();
             for file in files.iter::<gio::File>().flatten() {
                 let Some(path) = file.path() else { continue };
-                match profile::read_file(&path).and_then(|mut p| profile::save(&mut p)) {
-                    Ok(()) => imported += 1,
+                let result = profile::import_file(&path).and_then(|(mut p, r)| {
+                    profile::save(&mut p)?;
+                    Ok(r)
+                });
+                match result {
+                    Ok(r) => {
+                        imported += 1;
+                        for x in r {
+                            if !reset.contains(&x) {
+                                reset.push(x);
+                            }
+                        }
+                    }
                     Err(e) => this.toast(&format!("Couldn't import {}: {e}", path.display())),
                 }
             }
@@ -603,6 +629,12 @@ impl Window {
                 0 => {}
                 1 => this.toast("Imported 1 connection"),
                 n => this.toast(&format!("Imported {n} connections")),
+            }
+            if !reset.is_empty() {
+                this.toast(&format!(
+                    "For safety, imported files can't set {}. Turn them on in Edit if you trust the file.",
+                    reset.join(", ")
+                ));
             }
         });
     }
