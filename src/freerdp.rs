@@ -179,6 +179,17 @@ pub fn build_args(
 
     let extra = shlex::split(&p.extra_args)
         .ok_or_else(|| "The extra FreeRDP arguments have an unmatched quote.".to_string())?;
+    // GNOME Remote Desktop refuses clients that don't offer the graphics
+    // pipeline, and FreeRDP 3.33.1 (unlike 3.32.2) didn't offer it unless
+    // asked. Ask at every colour depth. Extra arguments that set gfx itself
+    // win; its tuning options (e.g. -gfx-small-cache) don't count.
+    let gfx_in_extra = extra.iter().any(|a| {
+        let name = a.trim_start_matches(['/', '+', '-']);
+        name.len() < a.len() && (name == "gfx" || name.starts_with("gfx:"))
+    });
+    if !gfx_in_extra {
+        args.push("/gfx".into());
+    }
     args.extend(extra);
 
     if let Some(bad) = args.iter().find(|a| a.contains('\n')) {
@@ -263,7 +274,7 @@ pub fn classify(exit: Exit, log: &str, host: &str) -> Ending {
     match code {
         0 | 11 | 145 => Ending::Normal,
         1 => notice("The remote computer ended the session"),
-        2 => notice("Signed out of the remote computer"),
+        2 | 12 => notice("Signed out of the remote computer"),
         3 => notice("Disconnected after being idle"),
         4 => notice("Disconnected: sign-in took too long"),
         5 => notice("Disconnected: the session was opened from somewhere else"),
@@ -459,6 +470,15 @@ mod tests {
         for expected in ["/v:pc:3390", "/u:alice", "/d:CORP", "/p:p,w", "/size:1600x900", "/gfx:AVC444", "/kbd:layout:0x409"] {
             assert!(args.iter().any(|a| a == expected), "missing {expected} in {args:?}");
         }
+        assert!(!args.iter().any(|a| a == "/gfx"), "extra /gfx:AVC444 should replace /gfx");
+        let plain = build_args(&Profile { extra_args: String::new(), ..p.clone() }, Kind::Sdl, None, (1, 1)).unwrap();
+        assert!(plain.iter().any(|a| a == "/gfx"));
+        let tuned = build_args(&Profile { extra_args: "-gfx-small-cache".into(), ..p.clone() }, Kind::Sdl, None, (1, 1)).unwrap();
+        assert!(tuned.iter().any(|a| a == "/gfx"), "a gfx tuning option shouldn't drop /gfx");
+        let off = build_args(&Profile { extra_args: "--gfx:AVC420".into(), ..p.clone() }, Kind::Sdl, None, (1, 1)).unwrap();
+        assert!(!off.iter().any(|a| a == "/gfx"));
+        let low = build_args(&Profile { extra_args: String::new(), color_depth: 16, ..p.clone() }, Kind::Sdl, None, (1, 1)).unwrap();
+        assert!(low.iter().any(|a| a == "/gfx"), "gfx is requested at every colour depth");
         assert!(build_args(&Profile { extra_args: "'oops".into(), ..p.clone() }, Kind::Sdl, None, (1, 1)).is_err());
         assert!(build_args(&p, Kind::Sdl, Some("a\nb"), (1, 1)).is_err());
     }
@@ -479,6 +499,7 @@ mod tests {
     fn classifies_exits() {
         assert!(matches!(classify(Exit::Code(0), "", "h"), Ending::Normal));
         assert!(matches!(classify(Exit::Stopped, "", "h"), Ending::Normal));
+        assert!(matches!(classify(Exit::Code(12), "", "h"), Ending::Notice(_)));
         assert!(matches!(classify(Exit::Signal(11), "", "h"), Ending::Error { .. }));
         assert!(matches!(classify(Exit::Code(134), "", "h"), Ending::Error { auth: true, .. }));
         assert!(matches!(classify(Exit::Code(140), "", "h"), Ending::Error { auth: false, .. }));
